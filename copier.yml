@@ -1,0 +1,89 @@
+_subdirectory: template
+_templates_suffix: .jinja
+_answers_file: .copier-answers.zig.yml
+
+project_type:
+  type: str
+  choices:
+    - exe
+    - lib
+  default: exe
+  help: Zig project type (executable with exported core module, or library)
+
+project_name:
+  type: str
+  help: Project name (lowercase letters, digits, hyphens, or underscores)
+  validator: "{% if not (project_name | regex_search('^[a-z][a-z0-9_-]*$')) %}Use only [a-z0-9_-] starting with a lowercase letter.{% endif %}"
+
+zig_module_name:
+  type: str
+  default: "{{ project_name | replace('-', '_') }}"
+  help: Zig package and module identifier used in build.zig.zon (snake_case)
+  validator: "{% if not (zig_module_name | regex_search('^[a-z][a-z0-9_]*$')) %}Use only [a-z0-9_] starting with a lowercase letter.{% endif %}"
+
+project_description:
+  type: str
+  default: Strict Zig systems project
+  help: Short project description (README.md and flake.nix)
+
+author:
+  type: str
+  default: Pythonpoison48
+  help: Project author or maintainer
+
+license:
+  type: str
+  default: MIT
+  help: SPDX license identifier
+
+default_branch:
+  type: str
+  default: main
+  help: Default Git branch used by CI rules
+
+zig_version:
+  type: str
+  choices:
+    - "0.16"
+    - "0.17"
+  default: "0.16"
+  help: Pinned Zig compiler and ZLS minor series (never floating pkgs.zig)
+
+include_starter_code:
+  type: bool
+  default: true
+  help: Generate starter src/ files (disable when a child template supplies src/)
+
+ci_provider:
+  type: str
+  choices:
+    - both
+    - github
+    - gitlab
+    - none
+  default: both
+  help: CI platform pipelines to generate
+
+binary_cache:
+  type: str
+  choices:
+    - cachix
+    - attic
+    - harmonia
+    - niks3
+    - none
+  default: cachix
+  help: External Nix binary cache configured in CI
+
+_message_after_copy: |
+  Strict Zig {{ zig_version }} template ({{ project_type }}) initialized for {{ project_name }}.
+  Next steps:
+    1. If not already applied, overlay template-base with:
+         lint_command="./scripts/verify-zig.sh --lint"
+         test_command="./scripts/verify-zig.sh --unit"
+    2. Initialize Git and generate flake.lock:
+         git init && git add . && nix flake update
+    3. Enter the Nix devShell to sync .gitignore.d/ and Git hooks:
+         nix develop --command ./scripts/verify-zig.sh --lint
+    4. Run all quality gates:
+         nix develop --command ./scripts/verify-zig.sh --all

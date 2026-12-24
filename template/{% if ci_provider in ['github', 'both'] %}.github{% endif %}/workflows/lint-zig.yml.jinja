@@ -1,0 +1,31 @@
+name: Zig Lint and Secrets
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  lint:
+    name: Static Analysis and Full Git Secret Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Nix and Zig cache
+        uses: ./.github/actions/setup-nix-zig
+
+      - name: Run Nix flake checks
+        run: nix flake check
+
+      - name: Run strict Zig lint gates
+        run: nix develop --command ./scripts/verify-zig.sh --lint
+
+      - name: Scan full git history for secrets
+        run: nix develop --command betterleaks git .

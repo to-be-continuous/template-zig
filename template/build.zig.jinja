@@ -1,0 +1,163 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    // Enable ELF hardening on hosted targets by default; child templates
+    // targeting embedded or WebAssembly pass `-Dharden=false`.
+    const default_harden = target.result.os.tag != .freestanding;
+    const harden = b.option(
+        bool,
+        "harden",
+        "Enable PIE, Full RELRO, stack check, and release stack protector",
+    ) orelse default_harden;
+
+    // Force LLVM backend so kcov reads valid DWARF line tables.
+    const coverage = b.option(
+        bool,
+        "coverage",
+        "Force LLVM backend to emit kcov-compatible DWARF debug info",
+    ) orelse false;
+{%- if project_type == "lib" %}
+
+    const linkage = b.option(
+        std.builtin.LinkMode,
+        "linkage",
+        "Select static or dynamic linkage for library artifacts",
+    ) orelse .static;
+{%- endif %}
+
+{%- if zig_version == "0.17" %}
+    const is_safe_or_debug = optimize == .debug or optimize == .safe;
+{%- else %}
+    const is_safe_or_debug = optimize == .Debug or optimize == .ReleaseSafe;
+{%- endif %}
+
+    // Export the core module so child templates and downstream packages can import it.
+    const root_mod = b.addModule("{{ zig_module_name }}", .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .stack_check = harden,
+        .pic = if (harden) true else null,
+        .sanitize_c = if (is_safe_or_debug) .full else .trap,
+    });
+{%- if project_type == "lib" %}
+
+    const lib = b.addLibrary(.{
+        .linkage = linkage,
+        .name = "{{ project_name }}",
+        .root_module = root_mod,
+    });
+    b.installArtifact(lib);
+
+    // Expose a fast check step for ZLS build-on-save and the --lint gate.
+    const check_step = b.step("check", "Verify compilation without writing binaries");
+    const lib_check = b.addLibrary(.{
+        .linkage = linkage,
+        .name = "{{ project_name }}_check",
+        .root_module = root_mod,
+    });
+    check_step.dependOn(&lib_check.step);
+
+    // Configure unit, OOM, and corpus fuzz tests.
+    const mod_tests = b.addTest(.{
+        .name = "mod_tests",
+        .root_module = root_mod,
+        .use_llvm = if (coverage) true else null,
+    });
+    check_step.dependOn(&mod_tests.step);
+
+    const run_mod_tests = b.addRunArtifact(mod_tests);
+    const test_step = b.step("test", "Run unit, leak, OOM, and corpus fuzz tests");
+    test_step.dependOn(&run_mod_tests.step);
+
+    const coverage_step = b.step("coverage-bin", "Emit test binary into zig-out/test-bin for kcov");
+    const install_mod_tests = b.addInstallArtifact(mod_tests, .{
+        .dest_dir = .{ .override = .{ .custom = "test-bin" } },
+    });
+    coverage_step.dependOn(&install_mod_tests.step);
+{%- else %}
+
+    // Stack protector requires libc and the LLVM backend on hosted release builds.
+    const is_debug = optimize == {{ '.debug' if zig_version == '0.17' else '.Debug' }};
+    const use_stack_protector = harden and !is_debug and target.result.os.tag != .freestanding;
+
+    const exe_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "{{ zig_module_name }}", .module = root_mod },
+        },
+        .link_libc = if (use_stack_protector) true else null,
+        .stack_protector = if (use_stack_protector) true else null,
+        .stack_check = harden,
+        .pic = if (harden) true else null,
+        .sanitize_c = if (is_safe_or_debug) .full else .trap,
+    });
+
+    const exe = b.addExecutable(.{
+        .name = "{{ project_name }}",
+        .root_module = exe_mod,
+        .use_llvm = if (use_stack_protector) true else null,
+    });
+    if (harden) {
+        exe.pie = true;
+        exe.link_z_relro = true;
+    }
+    b.installArtifact(exe);
+
+    const run_step = b.step("run", "Run the executable");
+    const run_cmd = b.addRunArtifact(exe);
+    run_step.dependOn(&run_cmd.step);
+    run_cmd.step.dependOn(b.getInstallStep());
+{%- if zig_version == "0.17" %}
+    run_cmd.addPassthruArgs();
+{%- else %}
+    if (b.args) |args| {
+        run_cmd.addArgs(args);
+    }
+{%- endif %}
+
+    // Expose a fast check step for ZLS build-on-save and the --lint gate.
+    const check_step = b.step("check", "Verify compilation without writing binaries");
+    const exe_check = b.addExecutable(.{
+        .name = "{{ project_name }}_check",
+        .root_module = exe_mod,
+    });
+    check_step.dependOn(&exe_check.step);
+
+    // Configure unit, OOM, and corpus fuzz tests.
+    const mod_tests = b.addTest(.{
+        .name = "mod_tests",
+        .root_module = root_mod,
+        .use_llvm = if (coverage) true else null,
+    });
+    const exe_tests = b.addTest(.{
+        .name = "exe_tests",
+        .root_module = exe_mod,
+        .use_llvm = if (coverage) true else null,
+    });
+    check_step.dependOn(&mod_tests.step);
+    check_step.dependOn(&exe_tests.step);
+
+    const run_mod_tests = b.addRunArtifact(mod_tests);
+    const run_exe_tests = b.addRunArtifact(exe_tests);
+
+    const test_step = b.step("test", "Run unit, leak, OOM, and corpus fuzz tests");
+    test_step.dependOn(&run_mod_tests.step);
+    test_step.dependOn(&run_exe_tests.step);
+
+    const coverage_step = b.step("coverage-bin", "Emit test binaries into zig-out/test-bin for kcov");
+    const install_mod_tests = b.addInstallArtifact(mod_tests, .{
+        .dest_dir = .{ .override = .{ .custom = "test-bin" } },
+    });
+    const install_exe_tests = b.addInstallArtifact(exe_tests, .{
+        .dest_dir = .{ .override = .{ .custom = "test-bin" } },
+    });
+    coverage_step.dependOn(&install_mod_tests.step);
+    coverage_step.dependOn(&install_exe_tests.step);
+{%- endif %}
+}

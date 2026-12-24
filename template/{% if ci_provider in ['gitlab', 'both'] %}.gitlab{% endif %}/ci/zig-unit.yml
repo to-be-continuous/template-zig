@@ -1,0 +1,7 @@
+unit:zig-tests-and-release-safe:
+  extends: .zig-nix-base
+  stage: unit
+  needs:
+    - lint:zig-static-and-policy
+  script:
+    - nix develop --command ./scripts/verify-zig.sh --unit

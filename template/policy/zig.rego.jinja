@@ -1,0 +1,167 @@
+package main
+
+import rego.v1
+
+# ---------------------------------------------------------------------------
+# 1. build.zig.zon manifest policy (JSON extracted by scripts/check-zon.py)
+# ---------------------------------------------------------------------------
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	not is_string(input.name)
+	msg := "build.zig.zon must declare a valid .name enum literal."
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	is_string(input.name)
+	count(trim_space(input.name)) == 0
+	msg := "build.zig.zon .name must not be empty."
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	not input.has_fingerprint
+	msg := "build.zig.zon must declare a 64-bit hex .fingerprint."
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	input.has_fingerprint
+	not regex.match("^0x[0-9a-fA-F]{1,16}$", input.fingerprint)
+	msg := sprintf("build.zig.zon .fingerprint must be a hex literal (found '%v').", [input.fingerprint])
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	not is_string(input.minimum_zig_version)
+	msg := "build.zig.zon must declare .minimum_zig_version."
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	is_string(input.minimum_zig_version)
+	not startswith(input.minimum_zig_version, "{{ zig_version }}.")
+	msg := sprintf(
+		"build.zig.zon .minimum_zig_version must target Zig {{ zig_version }}.x (found '%s').",
+		[input.minimum_zig_version],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	some dep_name, dep in input.dependencies
+	is_object(dep)
+	is_string(dep.url)
+	not startswith(dep.url, "https://")
+	msg := sprintf("Dependency '%s' must use an https:// URL (found '%s').", [dep_name, dep.url])
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	some dep_name, dep in input.dependencies
+	is_object(dep)
+	is_string(dep.url)
+	hash := object.get(dep, "hash", "")
+	not is_string(hash)
+	msg := sprintf("Remote dependency '%s' must pin a cryptographic .hash.", [dep_name])
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	some dep_name, dep in input.dependencies
+	is_object(dep)
+	is_string(dep.url)
+	hash := object.get(dep, "hash", "")
+	is_string(hash)
+	count(trim_space(hash)) == 0
+	msg := sprintf("Remote dependency '%s' must pin a non-empty .hash via `zig fetch --save`.", [dep_name])
+}
+
+deny contains msg if {
+	is_object(input)
+	input.kind == "build_zig_zon"
+	required := {"build.zig", "build.zig.zon", "src"}
+	some req in required
+	not req in input.paths
+	msg := sprintf("build.zig.zon .paths must include '%s'.", [req])
+}
+
+# ---------------------------------------------------------------------------
+# 2. ELF binary hardening policy (JSON emitted by `checksec file -o json`)
+# ---------------------------------------------------------------------------
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	relro := object.get(input.checks, "relro", {})
+	object.get(relro, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must enable Full RELRO (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(relro, "value", "missing")],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	pie := object.get(input.checks, "pie", {})
+	object.get(pie, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must enable PIE (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(pie, "value", "missing")],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	nx := object.get(input.checks, "nx", {})
+	object.get(nx, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must enable NX non-executable stack (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(nx, "value", "missing")],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	canary := object.get(input.checks, "canary", {})
+	object.get(canary, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must include a stack canary (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(canary, "value", "missing")],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	rpath := object.get(input.checks, "rpath", {})
+	object.get(rpath, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must not embed an RPATH (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(rpath, "value", "missing")],
+	)
+}
+
+deny contains msg if {
+	is_object(input)
+	is_object(input.checks)
+	runpath := object.get(input.checks, "runpath", {})
+	object.get(runpath, "status", "") != "green"
+	msg := sprintf(
+		"Binary '%s' must not embed a RUNPATH (found '%v').",
+		[object.get(input, "name", "unknown"), object.get(runpath, "value", "missing")],
+	)
+}

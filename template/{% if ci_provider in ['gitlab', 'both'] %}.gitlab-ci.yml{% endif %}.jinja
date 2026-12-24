@@ -1,0 +1,19 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "{{ default_branch }}"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
+stages:
+  - lint
+  - unit
+  - security
+  - deep
+
+include:
+  - local: .gitlab/ci/zig-base.yml
+  - local: .gitlab/ci/zig-lint.yml
+  - local: .gitlab/ci/zig-unit.yml
+  - local: .gitlab/ci/zig-security.yml
+  - local: .gitlab/ci/zig-deep.yml

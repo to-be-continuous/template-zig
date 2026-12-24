@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export NIX_ABORT_ON_WARN=true
+MODE="${1:---lint}"
+RELEASE_SAFE_OPT="{{ 'safe' if zig_version == '0.17' else 'ReleaseSafe' }}"
+BIN_NAME="{{ project_name }}"
+PROJECT_TYPE="{{ project_type }}"
+
+run_quiet() {
+  local label="$1"
+  shift
+  local out
+  if ! out="$("$@" 2>&1)"; then
+    echo "FAIL [$label]: $*"
+    echo "$out"
+    return 1
+  fi
+  echo "PASS [$label]"
+}
+
+{% raw %}run_hooks() {
+  local phase="$1"
+  local failed=0
+  shopt -s nullglob
+  local hooks=("scripts/verify.d/${phase}"/*.sh)
+  local hook
+  for hook in "${hooks[@]}"; do
+    if [[ -x $hook ]]; then
+      local name
+      name="$(basename "$hook" .sh)"
+      run_quiet "hook:${phase}:${name}" "$hook" || failed=1
+    fi
+  done
+  return "$failed"
+}
+
+run_shellcheck() {
+  shopt -s globstar nullglob
+  local files=(scripts/**/*.sh .githooks/*)
+  if ((${#files[@]} > 0)); then
+    shellcheck --severity=style "${files[@]}"
+  fi
+}
+
+run_gitlab_schema() {
+  shopt -s nullglob
+  local files=()
+  if [[ -f .gitlab-ci.yml ]]; then
+    files+=(.gitlab-ci.yml)
+  fi
+  files+=(.gitlab/ci/*.yml)
+  if ((${#files[@]} > 0)); then
+    check-jsonschema --builtin-schema gitlab-ci "${files[@]}"
+  fi
+}
+
+run_zig_ast_check() {
+  local file
+  while IFS= read -r -d '' file; do
+    zig ast-check "$file"
+  done < <(find . -name '*.zig' \
+    -not -path './.git/*' \
+    -not -path './.direnv/*' \
+    -not -path './.zig-cache/*' \
+    -not -path './zig-out/*' \
+    -not -path './kcov-out/*' \
+    -print0)
+}
+
+run_lizard() {
+  shopt -s globstar nullglob
+  local files=(src/**/*.zig)
+  if ((${#files[@]} > 0)); then
+    lizard -l zig -C 15 -L 80 "${files[@]}"
+  fi
+}
+
+run_conftest_zon() {
+  local tmp_zon
+  tmp_zon="$(mktemp --suffix=.json)"
+  trap 'rm -f "${tmp_zon:-}"' RETURN
+  python3 ./scripts/check-zon.py build.zig.zon >"$tmp_zon"
+  conftest test --policy policy "$tmp_zon"
+}
+
+run_checksec_elf() {
+  local bin_path="zig-out/bin/${BIN_NAME}"
+  if [[ ! -x $bin_path ]]; then
+    zig build "-Doptimize=${RELEASE_SAFE_OPT}" -Dharden=true
+  fi
+  local tmp_sec
+  tmp_sec="$(mktemp --suffix=.json)"
+  trap 'rm -f "${tmp_sec:-}"' RETURN
+  checksec file "$bin_path" -o json --no-banner --no-warnings >"$tmp_sec"
+  conftest test --policy policy "$tmp_sec"
+}
+
+run_semgrep() {
+  shopt -s nullglob
+  local configs=(policy/semgrep-*.yml)
+  if ((${#configs[@]} == 0)); then
+    return 0
+  fi
+  local args=()
+  local cfg
+  for cfg in "${configs[@]}"; do
+    args+=(--config "$cfg")
+  done
+  semgrep "${args[@]}" \
+    --exclude .git \
+    --exclude .direnv \
+    --exclude .zig-cache \
+    --exclude zig-out \
+    --exclude kcov-out \
+    --error --quiet .
+}
+
+run_coverage() {
+  zig build coverage-bin -Dcoverage=true
+  local test_bin="zig-out/test-bin/mod_tests"
+  if [[ ! -x $test_bin ]]; then
+    echo "Coverage test binary missing: $test_bin"
+    return 1
+  fi
+  rm -rf kcov-out
+  local kcov_out
+  if ! kcov_out="$(kcov --include-pattern="${PWD}/src" kcov-out "$test_bin" 2>&1)"; then
+    if grep -qiE 'ptrace|operation not permitted|permission denied' <<<"$kcov_out"; then
+      echo "SKIP [kcov]: ptrace unavailable in current sandbox"
+      return 0
+    fi
+    echo "$kcov_out"
+    return 1
+  fi
+  local cov_json
+  cov_json="$(find kcov-out -name coverage.json | head -n 1 || true)"
+  if [[ -z $cov_json ]]; then
+    echo "kcov did not produce coverage.json"
+    return 1
+  fi
+  if [[ "$(jq -r '.covered_lines // 0' "$cov_json")" -le 0 ]]; then
+    echo "kcov reported zero covered lines in $cov_json"
+    cat "$cov_json"
+    return 1
+  fi
+}
+
+run_lint() {
+  local failed=0
+
+  run_quiet "treefmt" nix fmt -- --fail-on-change || failed=1
+  run_quiet "statix" statix check . || failed=1
+  run_quiet "deadnix" deadnix --fail . || failed=1
+  run_quiet "nixf-tidy" ./scripts/check-nixf.sh || failed=1
+  run_quiet "flake-checker" flake-checker --fail-mode || failed=1
+  run_quiet "shellcheck" run_shellcheck || failed=1
+  run_quiet "yamllint" yamllint -s . || failed=1
+  run_quiet "secrets" betterleaks dir . --redact || failed=1
+
+  if [[ -f .gitlab-ci.yml || -d .gitlab/ci ]]; then
+    run_quiet "gitlab-ci-schema" run_gitlab_schema || failed=1
+  fi
+
+  if [[ -d .github ]]; then
+    run_quiet "actionlint" actionlint || failed=1
+    run_quiet "zizmor" zizmor --persona=pedantic .github || failed=1
+  fi
+
+  run_quiet "zig-fmt" zig fmt --check . || failed=1
+  run_quiet "zig-ast-check" run_zig_ast_check || failed=1
+
+  if [[ -f src/root.zig ]]; then
+    run_quiet "zig-build-check" zig build check -freference-trace=16 || failed=1
+    if command -v zlint >/dev/null 2>&1 && [[ -f zlint.json ]]; then
+      run_quiet "zig-zlint" zlint --config zlint.json --deny-warnings || failed=1
+    fi
+    if command -v lizard >/dev/null 2>&1; then
+      run_quiet "lizard" run_lizard || failed=1
+    fi
+  fi
+
+  run_hooks "lint" || failed=1
+  return "$failed"
+}
+
+run_unit() {
+  local failed=0
+
+  if [[ -f src/root.zig ]]; then
+    run_quiet "zig-test" zig build test --summary none || failed=1
+    run_quiet "zig-release-safe" zig build "-Doptimize=${RELEASE_SAFE_OPT}" -Dharden=true || failed=1
+    run_quiet "zig-cross-musl" zig build "-Doptimize=${RELEASE_SAFE_OPT}" -Dharden=true -Dtarget=x86_64-linux-musl -Dcpu=baseline -p .zig-cache/cross-musl || failed=1
+  fi
+
+  run_hooks "unit" || failed=1
+  return "$failed"
+}
+
+run_security() {
+  local failed=0
+
+  run_quiet "conftest-zon" run_conftest_zon || failed=1
+
+  if [[ $PROJECT_TYPE == "exe" && -f src/main.zig ]]; then
+    run_quiet "checksec-elf" run_checksec_elf || failed=1
+  fi
+
+  run_quiet "semgrep-zig" run_semgrep || failed=1
+  run_quiet "trivy-fs" trivy fs --quiet \
+    --skip-dirs .zig-cache \
+    --skip-dirs zig-out \
+    --skip-dirs kcov-out \
+    --skip-dirs .direnv \
+    --skip-dirs .git \
+    --scanners secret,misconfig \
+    --severity MEDIUM,HIGH,CRITICAL \
+    --exit-code 1 \
+    --format sarif \
+    --output trivy-zig.sarif . || failed=1
+  run_quiet "sbom-cyclonedx" trivy fs --quiet \
+    --skip-dirs .zig-cache \
+    --skip-dirs zig-out \
+    --skip-dirs kcov-out \
+    --skip-dirs .direnv \
+    --skip-dirs .git \
+    --format cyclonedx \
+    --output sbom-zig.cdx.json . || failed=1
+
+  run_hooks "security" || failed=1
+  return "$failed"
+}
+
+run_fuzz() {
+  local failed=0
+  local fuzz_limit="${ZIG_FUZZ_LIMIT:-500}"
+  if [[ -f src/root.zig ]]; then
+    run_quiet "zig-fuzz" zig build test "--fuzz=${fuzz_limit}" "-Doptimize=${RELEASE_SAFE_OPT}" --summary none || failed=1
+  fi
+  return "$failed"
+}
+
+run_deep() {
+  local failed=0
+  run_fuzz || failed=1
+  if [[ -f src/root.zig ]]; then
+    run_quiet "kcov-coverage" run_coverage || failed=1
+  fi
+  run_hooks "deep" || failed=1
+  return "$failed"
+}
+
+case "$MODE" in
+--lint) run_lint ;;
+--unit) run_unit ;;
+--security) run_security ;;
+--fuzz) run_fuzz ;;
+--coverage) run_quiet "kcov-coverage" run_coverage ;;
+--deep) run_deep ;;
+--all)
+  run_lint
+  run_unit
+  run_security
+  run_deep
+  ;;
+*)
+  echo "Usage: $0 [--lint|--unit|--security|--deep|--fuzz|--coverage|--all]"
+  exit 2
+  ;;
+esac{% endraw %}

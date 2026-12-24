@@ -1,0 +1,40 @@
+name: Zig Security, Hardening, and SBOM
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  security:
+    name: Conftest, checksec, Semgrep, Trivy, and CycloneDX SBOM
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy SARIF report
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and Zig cache
+        uses: ./.github/actions/setup-nix-zig
+
+      - name: Run strict Zig security gates
+        run: nix develop --command ./scripts/verify-zig.sh --security
+
+      - name: Upload Trivy SARIF report
+        if: always() && hashFiles('trivy-zig.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: trivy-zig.sarif
+          category: trivy-zig
+
+      - name: Upload CycloneDX SBOM artifact
+        if: always() && hashFiles('sbom-zig.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: zig-sbom-cyclonedx
+          path: sbom-zig.cdx.json
+          retention-days: 30

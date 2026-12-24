@@ -1,0 +1,107 @@
+//! Core module for {{ project_name }}.
+const std = @import("std");
+const Io = std.Io;
+
+/// Fixed-layout statistics record verified at compile time.
+pub const Stats = extern struct {
+    bytes_in: u64,
+    bytes_out: u64,
+};
+
+comptime {
+    std.debug.assert(@sizeOf(Stats) == 16);
+    std.debug.assert(@alignOf(Stats) == 8);
+}
+
+/// Return a normalized copy of `input` with ASCII letters converted to lowercase
+/// and carriage returns stripped. Caller owns the returned slice.
+pub fn normalizeAscii(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+
+    try out.ensureTotalCapacity(allocator, input.len);
+    for (input) |byte| {
+        if (byte == '\r') continue;
+        try out.append(allocator, std.ascii.toLower(byte));
+    }
+
+    return out.toOwnedSlice(allocator);
+}
+
+/// Compute input/output length metrics for a normalization pass.
+pub fn measure(input: []const u8, output: []const u8) Stats {
+    std.debug.assert(output.len <= input.len);
+    return .{
+        .bytes_in = input.len,
+        .bytes_out = output.len,
+    };
+}
+
+/// Write a concise summary line to any `std.Io.Writer`.
+pub fn writeSummary(writer: *Io.Writer, normalized: []const u8) Io.Writer.Error!void {
+    try writer.print("{s}\n", .{normalized});
+}
+
+fn checkNormalizeOom(allocator: std.mem.Allocator, input: []const u8) !void {
+    const result = try normalizeAscii(allocator, input);
+    defer allocator.free(result);
+
+    const stats = measure(input, result);
+    try std.testing.expect(stats.bytes_out <= stats.bytes_in);
+}
+
+test "normalizeAscii lowers ASCII and strips carriage returns" {
+    const allocator = std.testing.allocator;
+    const out = try normalizeAscii(allocator, "Hello\r\nZig-{{ zig_version }}!");
+    defer allocator.free(out);
+
+    try std.testing.expectEqualStrings("hello\nzig-{{ zig_version }}!", out);
+    const stats = measure("Hello\r\nZig-{{ zig_version }}!", out);
+    try std.testing.expectEqual(@as(u64, out.len), stats.bytes_out);
+}
+
+test "writeSummary formats output through Io.Writer" {
+    var buffer: [64]u8 = undefined;
+    var writer: Io.Writer = .fixed(&buffer);
+    try writeSummary(&writer, "ready");
+    try std.testing.expectEqualStrings("ready\n", writer.buffered());
+}
+
+test "normalizeAscii handles every allocation failure without leaks" {
+    try std.testing.checkAllAllocationFailures(
+        std.testing.allocator,
+        checkNormalizeOom,
+        .{"Hello\r\nZig-{{ zig_version }}!"},
+    );
+}
+
+fn fuzzNormalize(_: void, smith: *std.testing.Smith) !void {
+    const allocator = std.testing.allocator;
+    var buf: [256]u8 = undefined;
+
+    const len = smith.sliceWeightedBytes(&buf, &.{
+        .rangeAtMost(u8, 0x00, 0xff, 1),
+        .value(u8, '\r', 4),
+        .rangeAtMost(u8, 'A', 'Z', 4),
+    });
+    const sample = buf[0..len];
+
+    const out = try normalizeAscii(allocator, sample);
+    defer allocator.free(out);
+
+    try std.testing.expect(out.len <= sample.len);
+    for (out) |byte| {
+        try std.testing.expect(byte != '\r');
+        try std.testing.expect(!std.ascii.isUpper(byte));
+    }
+}
+
+test "fuzz normalizeAscii invariants" {
+    try std.testing.fuzz({}, fuzzNormalize, .{
+        .corpus = &.{"Hello\r\nZig!"},
+    });
+}
+
+test "analyze all public declarations" {
+    std.testing.refAllDecls(@This());
+}

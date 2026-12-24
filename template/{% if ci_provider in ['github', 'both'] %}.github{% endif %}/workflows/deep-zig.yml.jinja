@@ -1,0 +1,34 @@
+name: Zig Bounded Fuzzing and Coverage
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  deep:
+    name: Native Fuzzing and kcov Coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and Zig cache
+        uses: ./.github/actions/setup-nix-zig
+
+      - name: Run bounded fuzzing and kcov coverage
+        env:
+          ZIG_FUZZ_LIMIT: "10K"
+        run: nix develop --command ./scripts/verify-zig.sh --deep
+
+      - name: Upload kcov HTML and Cobertura report
+        if: always() && hashFiles('kcov-out/index.html') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: zig-kcov-report
+          path: kcov-out
+          retention-days: 14

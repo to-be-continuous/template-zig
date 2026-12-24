@@ -1,0 +1,47 @@
+name: Zig CI
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - "{{ default_branch }}"
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Static Analysis, Format, and Policy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint-zig.yml
+
+  unit:
+    name: Unit, OOM, ReleaseSafe, and Cross-Compile
+    needs:
+      - lint
+    permissions:
+      contents: read
+    uses: ./.github/workflows/unit-zig.yml
+
+  security:
+    name: Conftest, checksec, Semgrep, Trivy, and SBOM
+    needs:
+      - lint
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy SARIF report
+    uses: ./.github/workflows/security-zig.yml
+
+  deep:
+    name: Bounded Fuzzing and kcov Coverage
+    needs:
+      - unit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deep-zig.yml

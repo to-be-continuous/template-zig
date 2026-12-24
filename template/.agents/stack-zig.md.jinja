@@ -1,0 +1,38 @@
+# Stack Rules — Zig {{ zig_version }} ({{ project_name }}, {{ project_type }})
+
+## Commands
+
+- Fast lint gate: `./scripts/verify-zig.sh --lint`
+- Unit, OOM, leak, and ReleaseSafe build gate: `./scripts/verify-zig.sh --unit`
+- Security, Conftest, checksec, Semgrep, and SBOM gate: `./scripts/verify-zig.sh --security`
+- Bounded fuzzing and `kcov` coverage gate: `./scripts/verify-zig.sh --deep`
+- Full verification gate: `./scripts/verify-zig.sh --all`
+- Format Nix, Shell, TOML, and Zig files: `nix fmt`
+
+## Mandatory API Verification (Zig {{ zig_version }})
+
+- Never assume pre-0.15 Zig APIs from memory. Before writing standard library or `build.zig` code, run `zig version`, inspect `std_dir` from `zig env`, or query current documentation with `ctx7`.
+- Pinned toolchain: this project uses Nix `pkgs.zig_{{ zig_version | replace('.', '_') }}` and `pkgs.zls_{{ zig_version | replace('.', '_') }}`. Never switch to floating `pkgs.zig`.
+
+## Forbidden Deprecated APIs
+
+- Do NOT use `std.heap.GeneralPurposeAllocator`; use `std.heap.DebugAllocator(.{}) = .init` or `init.gpa`.
+- Do NOT use `std.ArrayList(T).init(allocator)`; use `var list: std.ArrayList(T) = .empty;` and pass `allocator` to every mutating method and `deinit`.
+- Do NOT use `std.io.getStdOut().writer()`; use `std.Io.File.Writer = .init(.stdout(), init.io, &buf)` and flush `writer.interface`.
+- Do NOT use `b.addStaticLibrary` or `b.addSharedLibrary`; use `b.addLibrary(.{ .linkage = ..., .root_module = ... })`.
+- Do NOT use `usingnamespace` or `@cImport`.
+- Do NOT write `[]const u8` callbacks for `std.testing.fuzz`; use `*std.testing.Smith` (`const len = smith.sliceWeightedBytes(&buf, ...); const sample = buf[0..len];`).
+- Do NOT call `std.debug.print` in application or library code; use `std.Io.Writer` or `std.log`.
+
+## Memory Safety, Hardening, and Testing
+
+- Use `std.testing.allocator` in every test so memory leaks fail automatically.
+- Add an `errdefer` for every allocation that precedes a `try`, and add a `std.testing.checkAllAllocationFailures` test for every function that performs two or more allocations.
+- Never apply `@intCast` to untrusted input without bounds validation (`std.math.cast`).
+- Keep production builds on `{{ 'safe' if zig_version == '0.17' else 'ReleaseSafe' }}` with `-Dharden=true`. Never switch to `{{ 'fast' if zig_version == '0.17' else 'ReleaseFast' }}` or `@setRuntimeSafety(false)` without a measured benchmark and an inline `// SAFETY:` justification.
+- Keep `std.testing.refAllDecls(@This());` in `src/root.zig` to defeat lazy semantic analysis.
+- Never run `zig build test --fuzz` without an explicit finite limit (for example `--fuzz=500` or `--fuzz=10K`).
+- Always compile coverage targets with `-Dcoverage=true` (`.use_llvm = true`) before running `kcov`.
+- Never edit `.fingerprint` or dependency `.hash` fields in `build.zig.zon` manually; use `zig fetch --save <https-url>`.
+- Keep `.agents/stack-zig.md`, `nix/parts/10-zig.nix`, `scripts/verify.d/`, `policy/`, and `.gitignore.d/` additive so child templates can extend them without conflicts.
+- Stop after 3 consecutive failures on the same compiler, lint, or security error and report the exact blocker.

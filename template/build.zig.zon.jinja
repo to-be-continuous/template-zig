@@ -1,0 +1,47 @@
+{%- macro xor32(a, b) -%}
+{%- set ns = namespace(res=0, pow=1, x=a, y=b) -%}
+{%- for _ in range(32) -%}
+{%- if ((ns.x % 2) + (ns.y % 2)) % 2 == 1 -%}
+{%- set ns.res = ns.res + ns.pow -%}
+{%- endif -%}
+{%- set ns.x = ns.x // 2 -%}
+{%- set ns.y = ns.y // 2 -%}
+{%- set ns.pow = ns.pow * 2 -%}
+{%- endfor -%}
+{{- ns.res -}}
+{%- endmacro -%}
+{%- macro crc32(text) -%}
+{%- set alphabet = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" -%}
+{%- set ns = namespace(crc=4294967295) -%}
+{%- for ch in text -%}
+{%- set code = alphabet.find(ch) + 32 -%}
+{%- set bns = namespace(b=code) -%}
+{%- for _ in range(8) -%}
+{%- set mix = ((ns.crc % 2) + (bns.b % 2)) % 2 -%}
+{%- set ns.crc = ns.crc // 2 -%}
+{%- set bns.b = bns.b // 2 -%}
+{%- if mix == 1 -%}
+{%- set ns.crc = xor32(ns.crc, 3988292384) | int -%}
+{%- endif -%}
+{%- endfor -%}
+{%- endfor -%}
+{{- 4294967295 - ns.crc -}}
+{%- endmacro -%}
+{%- set fp_hi = crc32(zig_module_name) | int -%}
+{%- set fp_lo_raw = crc32(project_name ~ ":" ~ author) | int -%}
+{%- set fp_lo = 1 if (fp_lo_raw == 0 or fp_lo_raw == 4294967295) else fp_lo_raw -%}
+.{
+    .name = .{{ zig_module_name }},
+    .version = "0.1.0",
+    .fingerprint = {{ "0x%08x%08x" | format(fp_hi, fp_lo) }}, // Changing this has security and trust implications.
+    .minimum_zig_version = "{{ '0.17.0' if zig_version == '0.17' else '0.16.0' }}",
+    // Add remote dependencies only via `zig fetch --save <https-url>`.
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "LICENSE",
+        "README.md",
+    },
+}

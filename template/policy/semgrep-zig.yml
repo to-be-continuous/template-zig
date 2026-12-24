@@ -1,0 +1,72 @@
+rules:
+  - id: zig-no-set-runtime-safety-false
+    languages: [generic]
+    severity: ERROR
+    message: Do not disable Zig runtime safety without an inline '// SAFETY:' justification.
+    patterns:
+      - pattern-regex: '@setRuntimeSafety\s*\(\s*false\s*\)'
+      - pattern-not-regex: '//\s*SAFETY:.*@setRuntimeSafety\s*\(\s*false\s*\)|@setRuntimeSafety\s*\(\s*false\s*\).*//\s*SAFETY:'
+    paths:
+      include:
+        - "*.zig"
+      exclude:
+        - "policy/"
+        - ".zig-cache/"
+        - "zig-out/"
+
+  - id: zig-no-cimport
+    languages: [generic]
+    severity: ERROR
+    message: "@cImport is deprecated in Zig 0.16 and removed in 0.17. Use build-time C translation instead."
+    patterns:
+      - pattern-regex: '@cImport\s*\('
+    paths:
+      include:
+        - "*.zig"
+      exclude:
+        - "policy/"
+        - ".zig-cache/"
+        - "zig-out/"
+
+  - id: zig-no-usingnamespace
+    languages: [generic]
+    severity: ERROR
+    message: "usingnamespace was removed in Zig 0.15+. Use explicit declarations or imports."
+    patterns:
+      - pattern-regex: '\busingnamespace\b'
+    paths:
+      include:
+        - "*.zig"
+      exclude:
+        - "policy/"
+        - ".zig-cache/"
+        - "zig-out/"
+
+  - id: zig-no-legacy-gpa
+    languages: [generic]
+    severity: ERROR
+    message: "GeneralPurposeAllocator was removed in Zig 0.16. Use std.heap.DebugAllocator or init.gpa."
+    patterns:
+      - pattern-regex: '\bGeneralPurposeAllocator\b'
+    paths:
+      include:
+        - "*.zig"
+      exclude:
+        - "policy/"
+        - ".zig-cache/"
+        - "zig-out/"
+
+  - id: zig-no-catch-unreachable
+    languages: [generic]
+    severity: ERROR
+    message: "Avoid 'catch unreachable' without an inline '// SAFETY:' proof comment."
+    patterns:
+      - pattern-regex: '\bcatch\s+unreachable\b'
+      - pattern-not-regex: '\bcatch\s+unreachable\b.*//\s*SAFETY:'
+    paths:
+      include:
+        - "*.zig"
+      exclude:
+        - "policy/"
+        - ".zig-cache/"
+        - "zig-out/"

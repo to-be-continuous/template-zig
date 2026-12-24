@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "allocator-first-param": "error",
+    "duplicate-case": "error",
+    "empty-file": "error",
+    "homeless-try": "error",
+    "no-print": "error",
+    "returned-stack-reference": "error",
+    "suppressed-errors": "error",
+    "unused-decls": "error",
+    "useless-error-return": "error"
+  }
+}

@@ -1,0 +1,7 @@
+lint:zig-static-and-policy:
+  extends: .zig-nix-base
+  stage: lint
+  script:
+    - nix flake check
+    - nix develop --command ./scripts/verify-zig.sh --lint
+    - nix develop --command betterleaks git .

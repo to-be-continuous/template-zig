@@ -1,0 +1,64 @@
+{%- if zig_version == "0.17" -%}
+{%- set zig_attr = "zig_0_17" -%}
+{%- set zls_attr = "zls_0_17" -%}
+{%- set release_safe_flag = "-Doptimize=safe" -%}
+{%- else -%}
+{%- set zig_attr = "zig_0_16" -%}
+{%- set zls_attr = "zls_0_16" -%}
+{%- set release_safe_flag = "-Doptimize=ReleaseSafe" -%}
+{%- endif -%}
+{%- if include_starter_code -%}
+{ lib, ... }: {
+{%- else -%}
+{
+{%- endif %}
+  perSystem =
+    { pkgs, ... }:
+    let
+      zigPkg = pkgs.{{ zig_attr }};
+      zlsPkg = pkgs.{{ zls_attr }};
+    in
+    {
+      harness = {
+        packages = [
+          zigPkg
+          zlsPkg
+          pkgs.zig-zlint
+          pkgs.python3Packages.lizard
+          pkgs.kcov
+          pkgs.checksec
+          pkgs.valgrind
+          pkgs.zon2nix
+          pkgs.python3
+        ];
+
+        env = {
+          LC_ALL = "C.UTF-8";
+          LANG = "C.UTF-8";
+          ZIG_VERSION_PIN = "{{ zig_version }}";
+        };
+      };
+
+      treefmt.programs.zig = {
+        enable = true;
+        package = zigPkg;
+      };
+{%- if include_starter_code %}
+
+      packages.default = pkgs.stdenv.mkDerivation {
+        pname = "{{ project_name }}";
+        version = "0.1.0";
+        src = lib.cleanSource ./../..;
+
+        nativeBuildInputs = [ zigPkg.hook ];
+
+        zigBuildFlags = [
+          "{{ release_safe_flag }}"
+          "-Dharden=true"
+        ];
+
+        doCheck = true;
+      };
+{%- endif %}
+    };
+}

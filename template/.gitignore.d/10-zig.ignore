@@ -1,0 +1,8 @@
+.zig-cache/
+zig-out/
+kcov-out/
+.direnv/
+result
+result-*
+trivy-zig.sarif
+sbom-zig.cdx.json

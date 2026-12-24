@@ -1,0 +1,33 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+## Quickstart (Nix + Zig {{ zig_version }})
+
+```bash
+git init && git add .
+nix flake update
+nix flake check
+nix develop --command ./scripts/verify-zig.sh --lint
+nix develop --command ./scripts/verify-zig.sh --unit
+nix develop --command ./scripts/verify-zig.sh --security
+nix develop --command ./scripts/verify-zig.sh --deep
+```
+
+## Build Steps
+
+- `zig build check` — Fast semantic check used by ZLS build-on-save and `--lint`.
+- `zig build test` — Run unit, leak, `checkAllAllocationFailures`, and corpus fuzz tests.
+- `zig build -Doptimize={{ 'safe' if zig_version == '0.17' else 'ReleaseSafe' }} -Dharden=true` — Build hardened release artifacts.
+{%- if project_type == "exe" %}
+- `zig build run` — Run the `{{ project_name }}` executable.
+{%- endif %}
+- `zig build coverage-bin -Dcoverage=true` — Emit LLVM-compiled test binaries for `kcov`.
+
+## Quality Gates
+
+- `./scripts/verify-zig.sh --lint` — `treefmt` (`nixfmt`, `shfmt`, `taplo`, `zig fmt`), `statix`, `deadnix`, `nixf-tidy`, `flake-checker`, `shellcheck`, `yamllint`, `betterleaks`, CI schemas, `actionlint`, `zizmor`, `zig ast-check`, `zig build check`, `zlint`, `lizard`, and `scripts/verify.d/lint/*.sh`.
+- `./scripts/verify-zig.sh --unit` — `zig build test`, hardened `ReleaseSafe` build, `x86_64-linux-musl` cross-compile smoke test, and `scripts/verify.d/unit/*.sh`.
+- `./scripts/verify-zig.sh --security` — `build.zig.zon` and `checksec` OPA/Conftest policies (`policy/*.rego`), `semgrep` (`policy/semgrep-*.yml`), `trivy` SARIF and CycloneDX SBOM, and `scripts/verify.d/security/*.sh`.
+- `./scripts/verify-zig.sh --deep` — Bounded native fuzzing (`--fuzz`), `kcov` coverage (`-Dcoverage=true`), and `scripts/verify.d/deep/*.sh`.
+- `./scripts/verify-zig.sh --all` — Run every gate in order.
