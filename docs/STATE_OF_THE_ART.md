@@ -1,416 +1,416 @@
-# État de l'art (SOTA) 2025–2026 — Écosystème Zig pour `template-zig`
+# State of the Art (SOTA) 2025–2026 — Zig Ecosystem for `template-zig`
 
-**Cible architecturale** : Conception d'un template Copier strict, reproductible et héritable (`template-zig`), superposé à `template-base` et extensible par des templates enfants spécialisés (`template-http-zig`, `template-embedded-zig`, `template-wasm-zig`).  
-**Périmètre** : Outils système, interfaces en ligne de commande (CLI), bibliothèques (`exe` et `lib`), interopérabilité C et environnements de vérification pour agents IA (*Harness Engineering*).  
-**Date de référence** : Décembre 2026 (versions analysées : Zig `0.14.x`, `0.15.x`, `0.16.0` et `0.17.0`).
+**Architectural target**: Design a strict, reproducible, inheritable Copier template (`template-zig`). It overlays `template-base`, and specialized child templates (`template-http-zig`, `template-embedded-zig`, `template-wasm-zig`) can extend it.  
+**Scope**: System tools, command-line interfaces (CLI), libraries (`exe` and `lib`), C interoperability, and AI agent check harnesses (*Harness Engineering*).  
+**Reference date**: December 2026 (analyzed versions: Zig `0.14.x`, `0.15.x`, `0.16.0`, and `0.17.0`).
 
 ---
 
-## 1. Synthèse exécutive
+## 1. Executive Summary
 
-### 1.1 Maturité par discipline en fin 2026
+### 1.1 Maturity by Discipline in Late 2026
 
-L'écosystème Zig présente un profil asymétrique unique. Les garanties intégrées au compilateur et à la bibliothèque standard atteignent un niveau exceptionnel pour un langage pré-1.0. À l'inverse, l'outillage tiers (SAST, SBOM, couverture source, linters industriels, preuve formelle) reste jeune ou fragmenté.
+The Zig ecosystem has an uneven maturity profile. The compiler and standard library give strong built-in guarantees for a pre-1.0 language. In contrast, third-party tools (SAST, SBOM, source coverage, industrial linters, formal proof) are still young or fragmented.
 
-| Discipline | Maturité (2026) | Outils phares | Constat opérationnel |
+| Discipline | Maturity (2026) | Key Tools | Operational Finding |
 | :--- | :---: | :--- | :--- |
-| **Build, dépendances & formatage** | **Élevée** | `build.zig`, `build.zig.zon`, `zig fmt`, `zig.hook`, `zon2nix`, `treefmt-nix` | Système de build unifié, hashes cryptographiques et cross-compilation native de premier plan. |
-| **Vérifications compilateur & LSP** | **Élevée** | `zig build check`, `zig ast-check`, `zls` | Compilateur très strict (imports/variables inutilisés = erreurs). Couplage fort entre version de `zig` et `zls`. |
-| **Linters communautaires** | **Faible à moyenne** | `DonIsaac/zlint` (`zig-zlint`), `KurtWagner/zlinter` | Projets actifs mais jeunes, sans format SARIF standardisé et sensibles aux ruptures entre versions mineures. |
-| **Analyse statique & métriques** | **Moyenne** | `Debug`/`ReleaseSafe`, `comptime`, `clang-tidy` (C), `lizard` | Protections d'exécution et assertions `comptime` remarquables ; quasi-absence d'outils de métriques natifs Zig. |
-| **Sécurité SAST, binaire & Supply Chain** | **Contrastée** | `ReleaseSafe`, PIE/RELRO/NX/`checksec`, `betterleaks`, `Trivy`, `Conftest` | Durcissement binaire natif solide, mais **aucun SAST sémantique** (CodeQL/Semgrep) ni **SBOM natif** `build.zig.zon`. |
-| **Tests dynamiques, fuites & couverture** | **Très élevée** (tests) / **Fragile** (couverture) | `std.testing.allocator`, `DebugAllocator`, `checkAllAllocationFailures`, `kcov` | Détection de fuites et tests OOM exhaustifs intégrés. `kcov` exige `-fllvm` (`.use_llvm = true`). |
-| **Fuzzing, PBT & Mutation** | **Moyenne à élevée** | `std.testing.fuzz` (`Smith`), `AFL++`, `minish`, `zigcheck`, `zentinel` | Fuzzing natif structuré (`--fuzz=30s`) désormais exploitable en CI. Mutation testing encore expérimental. |
-| **Vérification formelle & Simulation** | **Émergente** | `comptime`, **TigerStyle / DST**, `KLEE`/`CBMC`, `Zean`, `KERN` | Aucun équivalent SPARK/Kani en production. La discipline **TigerStyle + DST** comble pragmatiquement l'écart. |
+| **Build, dependencies & formatting** | **High** | `build.zig`, `build.zig.zon`, `zig fmt`, `zig.hook`, `zon2nix`, `treefmt-nix` | Unified build system, cryptographic hashes, and top-tier native cross-compilation. |
+| **Compiler checks & LSP** | **High** | `zig build check`, `zig ast-check`, `zls` | Very strict compiler (unused imports and variables cause errors). `zig` and `zls` versions stay tightly coupled. |
+| **Community linters** | **Low to medium** | `DonIsaac/zlint` (`zig-zlint`), `KurtWagner/zlinter` | Active but young projects. They lack standard SARIF output and break easily across minor Zig releases. |
+| **Static analysis & metrics** | **Medium** | `Debug`/`ReleaseSafe`, `comptime`, `clang-tidy` (C), `lizard` | Strong runtime safety checks and `comptime` assertions. Almost no native Zig code metrics tools exist. |
+| **SAST, binary & supply chain security** | **Mixed** | `ReleaseSafe`, PIE/RELRO/NX/`checksec`, `betterleaks`, `Trivy`, `Conftest` | Solid native binary hardening, but **no semantic SAST** (CodeQL/Semgrep) and **no native SBOM** for `build.zig.zon`. |
+| **Dynamic tests, leaks & coverage** | **Very high** (tests) / **Fragile** (coverage) | `std.testing.allocator`, `DebugAllocator`, `checkAllAllocationFailures`, `kcov` | Built-in leak detection and exhaustive OOM tests. `kcov` needs `-fllvm` (`.use_llvm = true`). |
+| **Fuzzing, PBT & mutation** | **Medium to high** | `std.testing.fuzz` (`Smith`), `AFL++`, `minish`, `zigcheck`, `zentinel` | Native structured fuzzing (`--fuzz=30s`) now works in CI. Mutation testing is still experimental. |
+| **Formal verification & simulation** | **Emerging** | `comptime`, **TigerStyle / DST**, `KLEE`/`CBMC`, `Zean`, `KERN` | No production equivalent to SPARK or Kani. **TigerStyle + DST** closes the gap in practice. |
 
 ---
 
-### 1.2 Bascules structurantes de Zig (2025–2026)
+### 1.2 Major Zig Shifts (2025–2026)
 
-Quatre versions majeures ont redéfini l'écriture et la vérification du code Zig entre mars 2025 et octobre 2026 :
+Four major releases changed how developers write and check Zig code between March 2025 and October 2026:
 
-1. **Zig `0.14.0` (5 mars 2025) — Fondation du gestionnaire de paquets et du fuzzing** :
-   - Introduction obligatoire du champ `.fingerprint` dans `build.zig.zon`, nom de paquet sous forme d'enum literal (`.name = .my_pkg`) et standardisation des hashes compacts (`N-V-...`).
-   - Généralisation de l'API `root_module` dans `build.zig`.
-   - Introduction de `std.heap.DebugAllocator` et première version alpha de `std.testing.fuzz`.
-2. **Zig `0.15.1` / `0.15.2` (20 août 2025 ; `0.15.0` retirée) — Backend self-hosted et « Writergate »** :
-   - Activation par défaut du **backend x86_64 self-hosted** en mode `Debug` sur cibles ELF (compilation environ 5× plus rapide, mais rupture avec `kcov` sans `-fllvm`).
-   - Suppression définitive de `usingnamespace` et des anciens mots-clés `async`/`await`.
-   - **Writergate** : refonte complète de `std.Io.Writer` et `std.Io.Reader` avec tamponnage explicite.
-   - `std.ArrayList` devient *unmanaged* par défaut (initialisation par `.empty`, passage explicite de l'allocateur à chaque méthode).
-   - Fusion de `b.addStaticLibrary` et `b.addSharedLibrary` en `b.addLibrary(.{ .linkage = .static | .dynamic, ... })`.
-   - Passage de `sanitize_c` d'un booléen à l'enum `std.zig.SanitizeC` (`.full`, `.trap`, `.off`).
-3. **Zig `0.16.0` (14 avril 2026) — « I/O as an Interface » et fuzzing structuré** :
-   - **`std.Io`** : toute opération bloquante ou non déterministe prend explicitement une interface `io` en paramètre (`std.fs`, `std.net`, `std.sync` migrés). Les backends incluent threads, `io_uring` et `kqueue`/GCD sans coloration de fonctions.
-   - **« Juicy Main »** : le point d'entrée accepte `pub fn main(init: std.process.Init) !void`, injectant `init.io`, `init.gpa`, les arguments et l'environnement sans état global implicite.
-   - Suppression de `std.heap.GeneralPurposeAllocator`, remplacé définitivement par `std.heap.DebugAllocator`.
-   - Découpage de `@Type` en 8 builtins dédiés (`@Int`, `@Struct`, `@Union`, `@Enum`, `@Pointer`, `@Fn`, `@Tuple`, `@EnumLiteral`).
-   - Dépréciation de `@cImport` au profit de la traduction C pilotée par `build.zig`.
-   - Erreur de compilation sur le retour d'adresses de variables locales.
-   - **Refonte majeure de `std.testing.fuzz`** : le callback ne reçoit plus `[]const u8` mais **`*std.testing.Smith`**, un générateur typé et pondéré. Support des limites finies en CLI (`--fuzz=30s`, `--fuzz=10K`) pour la CI *headless*.
-4. **Zig `0.17.0` (2 octobre 2026) — Build Server Protocol, LLVM 22 et compilation incrémentale** :
-   - Scission du système de build en deux processus (*configurer* + *maker*) ouvrant la voie au **Build Server Protocol (BSP)**.
-   - Mise à niveau vers **LLVM 22** (22.1.8) et **compilation incrémentale** opérationnelle sur `x86_64-linux` (`-fincremental --watch`).
-   - Suppression complète de `@cImport` (déplacé vers `translate-c` en dépendance) et de l'opérateur `**` (remplacé par `@splat`). Renommage de `@intFromEnum`/`@enumFromInt` en `@backingInt`/`@fromBackingInt`.
-   - Impact immédiat : rupture de compatibilité avec les anciennes versions de `zls` et décalage temporaire des bibliothèques et linters communautaires.
+1. **Zig `0.14.0` (March 5, 2025) — Package manager and fuzzing foundation**:
+   - Made `.fingerprint` mandatory in `build.zig.zon`, changed package names to enum literals (`.name = .my_pkg`), and standardized compact hashes (`N-V-...`).
+   - Made the `root_module` API standard across `build.zig`.
+   - Added `std.heap.DebugAllocator` and the first alpha version of `std.testing.fuzz`.
+2. **Zig `0.15.1` / `0.15.2` (August 20, 2025; `0.15.0` retracted) — Self-hosted backend and "Writergate"**:
+   - Enabled the **self-hosted x86_64 backend** by default in `Debug` mode on ELF targets. Compilation is about 5x faster, but `kcov` breaks without `-fllvm`.
+   - Permanently removed `usingnamespace` and the old `async`/`await` keywords.
+   - **"Writergate"**: Rebuilt `std.Io.Writer` and `std.Io.Reader` with explicit buffering.
+   - Made `std.ArrayList` *unmanaged* by default (initialize with `.empty` and pass the allocator to each method).
+   - Merged `b.addStaticLibrary` and `b.addSharedLibrary` into `b.addLibrary(.{ .linkage = .static | .dynamic, ... })`.
+   - Changed `sanitize_c` from a boolean to the `std.zig.SanitizeC` enum (`.full`, `.trap`, `.off`).
+3. **Zig `0.16.0` (April 14, 2026) — "I/O as an Interface" and structured fuzzing**:
+   - **`std.Io`**: Every blocking or non-deterministic call takes an explicit `io` interface parameter (`std.fs`, `std.net`, and `std.sync` migrated). Backends include threads, `io_uring`, and `kqueue`/GCD with no function coloring.
+   - **"Juicy Main"**: The entrypoint accepts `pub fn main(init: std.process.Init) !void`. It injects `init.io`, `init.gpa`, arguments, and environment without implicit global state.
+   - Removed `std.heap.GeneralPurposeAllocator` and replaced it permanently with `std.heap.DebugAllocator`.
+   - Split `@Type` into 8 dedicated builtins (`@Int`, `@Struct`, `@Union`, `@Enum`, `@Pointer`, `@Fn`, `@Tuple`, `@EnumLiteral`).
+   - Deprecated `@cImport`; use C translation controlled from `build.zig` instead.
+   - Made returning the address of a local variable a compile error.
+   - **Major overhaul of `std.testing.fuzz`**: The callback now receives **`*std.testing.Smith`**, a typed and weighted generator, instead of `[]const u8`. Added finite CLI bounds (`--fuzz=30s`, `--fuzz=10K`) for *headless* CI.
+4. **Zig `0.17.0` (October 2, 2026) — Build Server Protocol, LLVM 22, and incremental compilation**:
+   - Split the build system into two processes (*configurer* + *maker*) to prepare for the **Build Server Protocol (BSP)**.
+   - Upgraded to **LLVM 22** (22.1.8) and enabled **incremental compilation** on `x86_64-linux` (`-fincremental --watch`).
+   - Removed `@cImport` completely (moved to the `translate-c` dependency) and removed the `**` operator (replaced by `@splat`). Renamed `@intFromEnum`/`@enumFromInt` to `@backingInt`/`@fromBackingInt`.
+   - Immediate impact: Older `zls` versions broke, and community libraries and linters fell temporarily behind.
 
-> **Recommandation d'épinglage pour `template-zig` (fin 2026)** : Épingler par défaut **`pkgs.zig_0_16`** (avec son `zls` apparié) dans `flake.nix`, car `0.16.0` offre la plateforme complète (`std.Io`, `DebugAllocator`, `Smith`) tout en bénéficiant d'une compatibilité éprouvée avec `zls`, `zlinter#0.16.x`, `zig-zlint` et `zon2nix`. Exposer un choix Copier `zig_version: "0.16" | "0.17"` pour permettre l'adoption contrôlée de `pkgs.zig_0_17` dès que `zls` et les dépendances cibles sont alignés. Ne jamais dépendre du pointeur flottant `pkgs.zig` sans verrouillage.
+> **Pinning recommendation for `template-zig` (late 2026)**: Pin **`pkgs.zig_0_16`** (with its matched `zls`) by default in `flake.nix`. Zig `0.16.0` gives the full modern platform (`std.Io`, `DebugAllocator`, `Smith`) and has proven support in `zls`, `zlinter#0.16.x`, `zig-zlint`, and `zon2nix`. Expose a Copier choice `zig_version: "0.16" | "0.17"` so projects can adopt `pkgs.zig_0_17` once `zls` and target dependencies align. Never depend on the floating `pkgs.zig` pointer without a lock.
 
 ---
 
-## 2. Taxonomie détaillée (8 catégories)
+## 2. Detailed Taxonomy (8 Categories)
 
-### Catégorie 1 — Build system, gestion des dépendances, reproductibilité Nix et formatage
+### Category 1 — Build System, Dependency Management, Nix Reproducibility, and Formatting
 
-#### 1.1 `build.zig` et `build.zig.zon`
-Zig remplace `Make`, `CMake` et `Cargo.toml` par deux fichiers natifs :
-- **`build.zig`** : graphe de build compilé en Zig pur. Depuis 0.14–0.16, toute unité de compilation (`b.addExecutable`, `b.addLibrary`, `b.addTest`) consomme un `*std.Build.Module` créé via `b.createModule` (interne) ou `b.addModule` (exporté vers les projets consommateurs et templates enfants).
-- **`build.zig.zon`** : manifeste déclaratif (Zig Object Notation) qui impose :
-  - `.name` en enum literal (`.my_project`),
-  - `.fingerprint` (identifiant hexadécimal 64 bits lié au nom du paquet, vérifié par le compilateur),
+#### 1.1 `build.zig` and `build.zig.zon`
+Zig replaces `Make`, `CMake`, and `Cargo.toml` with two native files:
+- **`build.zig`**: A build graph written in pure Zig. From 0.14–0.16 onward, each compilation unit (`b.addExecutable`, `b.addLibrary`, `b.addTest`) takes a `*std.Build.Module`. Make internal modules with `b.createModule` and exported modules (for downstream projects and child templates) with `b.addModule`.
+- **`build.zig.zon`**: A declarative manifest (Zig Object Notation) that enforces:
+  - `.name` as an enum literal (`.my_project`),
+  - `.fingerprint` (a 64-bit hex ID tied to the package name, checked by the compiler),
   - `.minimum_zig_version`,
-  - `.dependencies` avec `.url` et `.hash` cryptographique au format compact `N-V-...` (alimenté par `zig fetch --save <url>`),
-  - `.paths` listant les fichiers inclus dans l'archive du paquet.
+  - `.dependencies` with `.url` and a compact `N-V-...` cryptographic `.hash` (added with `zig fetch --save <url>`),
+  - `.paths` listing the files included in the package archive.
 
-#### 1.2 Formatage canonique (`zig fmt` et `treefmt-nix`)
-- **`zig fmt`** est opinionné, non configurable et intégré au compilateur. En CI, `zig fmt --check .` renvoie un code non nul au moindre écart.
-- **`treefmt-nix`** intègre directement `programs.zig.enable = true`. Dans `template-zig`, il faut **forcer `programs.zig.package = zigPkg;`** afin que `treefmt` utilise exactement la même version de Zig que le shell de développement (les règles syntaxiques changent entre 0.15, 0.16 et 0.17).
+#### 1.2 Canonical Formatting (`zig fmt` and `treefmt-nix`)
+- **`zig fmt`** is opinionated, non-configurable, and built into the compiler. In CI, `zig fmt --check .` exits with a non-zero status on any formatting difference.
+- **`treefmt-nix`** supports `programs.zig.enable = true` directly. In `template-zig`, **set `programs.zig.package = zigPkg;`** so `treefmt` uses the exact same Zig version as the devShell. Syntax rules change between 0.15, 0.16, and 0.17.
 
-#### 1.3 Reproductibilité Nix (`zig.hook`, `zon2nix`, `zig2nix`, `zig-overlay`)
-Dans le bac à sable Nix (sans accès réseau), `zig build` ne peut pas télécharger les dépendances déclarées dans `build.zig.zon`. Quatre composants résolvent ce problème :
-1. **`pkgs.zig_0_16` / `pkgs.zig_0_17` et `zig.hook`** : disponibles dans `nixpkgs-unstable`. Ajouter `zig_0_16.hook` dans `nativeBuildInputs` remplace automatiquement les phases Nix (`configure`, `build`, `check`, `install`), isole `ZIG_GLOBAL_CACHE_DIR` dans un répertoire temporaire et applique `-Dcpu=baseline` pour la portabilité des binaires.
-2. **`zon2nix`** (`nix-community/zon2nix` ou `jcollie/zon2nix`) : lit `build.zig.zon`, résout récursivement les dépendances et génère un fichier `deps.nix` qui pré-remplit le cache Zig (`--system ${deps}`) dans le bac à sable Nix.
-3. **`zig2nix`** (`Cloudef/zig2nix`) : alternative flake complète convertissant `.zon` en JSON/lockfile (`build.zig.zon2json-lock`) avec helpers de cross-compilation.
-4. **`zig-overlay`** (`mitchellh/zig-overlay`) : utile uniquement si un projet exige une version intermédiaire exacte ou un build `master` absent de `nixpkgs`. Pour `template-zig`, `nixpkgs` (`zig_0_16` / `zig_0_17`) reste préférable afin de garantir l'appariement avec `zls` et le cache binaire `cache.nixos.org`.
+#### 1.3 Nix Reproducibility (`zig.hook`, `zon2nix`, `zig2nix`, `zig-overlay`)
+Inside the offline Nix sandbox, `zig build` cannot download dependencies from `build.zig.zon`. Four components solve this problem:
+1. **`pkgs.zig_0_16` / `pkgs.zig_0_17` and `zig.hook`**: Available in `nixpkgs-unstable`. Add `zig_0_16.hook` to `nativeBuildInputs` to replace standard Nix phases (`configure`, `build`, `check`, `install`). It isolates `ZIG_GLOBAL_CACHE_DIR` in a temporary directory and applies `-Dcpu=baseline` for portable binaries.
+2. **`zon2nix`** (`nix-community/zon2nix` or `jcollie/zon2nix`): Reads `build.zig.zon`, resolves dependencies recursively, and writes a `deps.nix` file. That file fills the Zig cache (`--system ${deps}`) inside the Nix sandbox.
+3. **`zig2nix`** (`Cloudef/zig2nix`): A full flake alternative that converts `.zon` to a JSON lockfile (`build.zig.zon2json-lock`) and gives cross-compilation helpers.
+4. **`zig-overlay`** (`mitchellh/zig-overlay`): Use this only if a project needs an exact interim release or a `master` build missing from `nixpkgs`. For `template-zig`, `nixpkgs` (`zig_0_16` / `zig_0_17`) is better because it keeps `zls` matched and uses `cache.nixos.org`.
 
-#### 1.4 Matrice de cross-compilation et reproductibilité binaire
-Zig embarque les en-têtes `musl`, `glibc`, `mingw-w64` et `wasi`, ainsi que le linker `lld`. Une seule commande produit des binaires reproductibles sans conteneur tiers :
-- Modes d'optimisation : `-Doptimize=Debug`, `ReleaseSafe`, `ReleaseFast`, `ReleaseSmall`.
-- Cibles typiques : `-Dtarget=x86_64-linux-musl`, `aarch64-linux-musl`, `x86_64-macos`, `wasm32-freestanding`, `thumb-freestanding-eabi`.
-- Pour la reproductibilité bit-à-bit, fixer `-Dcpu=baseline` (déjà imposé par `zig.hook`) et éviter tout horodatage à la compilation.
+#### 1.4 Cross-Compilation Matrix and Binary Reproducibility
+Zig bundles `musl`, `glibc`, `mingw-w64`, and `wasi` headers together with the `lld` linker. One command builds reproducible binaries with no third-party container:
+- Optimization modes: `-Doptimize=Debug`, `ReleaseSafe`, `ReleaseFast`, `ReleaseSmall`.
+- Typical targets: `-Dtarget=x86_64-linux-musl`, `aarch64-linux-musl`, `x86_64-macos`, `wasm32-freestanding`, `thumb-freestanding-eabi`.
+- For bit-for-bit reproducibility, set `-Dcpu=baseline` (already set by `zig.hook`) and avoid compile-time timestamps.
 
 ---
 
-### Catégorie 2 — Compilateur, vérifications sémantiques et linters
+### Category 2 — Compiler, Semantic Checks, and Linters
 
-#### 2.1 Rigueur native du compilateur Zig
-Le compilateur Zig remplace une grande partie des linters classiques d'autres langages grâce à des **erreurs de compilation obligatoires** (il n'existe pas de système de *warnings* ignorables) :
-- Variables locales, paramètres, captures de boucles/switch et imports inutilisés = **erreur de compilation**.
-- Masquage (*shadowing*) d'identifiants dans une portée imbriquée = **erreur de compilation**.
-- Aucune conversion implicite avec perte de précision (pas de narrowing implicite `u64` → `u32`, ni de conversion implicite `float` ↔ `int`).
-- Gestion obligatoire des unions d'erreurs (`try`, `catch`) et exhaustivité des `switch` sur les enums et unions taguées.
-- Analyse `comptime` stricte des types génériques.
-- Depuis Zig `0.16.0` : erreur de compilation sur le retour direct de l'adresse d'une variable locale.
-- Flag `-freference-trace` (ex. `-freference-trace=16`) : indispensable dans la porte `--lint` pour donner aux développeurs et aux agents IA la pile complète d'erreurs `comptime`.
+#### 2.1 Native Strictness of the Zig Compiler
+The Zig compiler replaces many classic linters from other languages with **mandatory compile errors**. Zig has no ignorable warning system:
+- Unused local variables, parameters, loop/switch captures, and imports cause a **compile error**.
+- Identifier shadowing in nested scopes causes a **compile error**.
+- Implicit lossy conversions are forbidden (no implicit narrowing `u64` → `u32`, and no implicit `float` ↔ `int` conversion).
+- Error unions need explicit handling (`try`, `catch`), and `switch` on enums and tagged unions must be exhaustive.
+- The compiler runs strict `comptime` checks on generic types.
+- From Zig `0.16.0` onward: Returning the direct address of a local variable causes a compile error.
+- The `-freference-trace` flag (for example, `-freference-trace=16`) is essential in the `--lint` gate. It gives developers and AI agents the full `comptime` error stack.
 
-**Point aveugle critique du compilateur** : Zig pratique une analyse sémantique paresseuse (*lazy analysis*). Une déclaration publique (`pub fn`) ou une branche générique non référencée par la racine compilée **n'est pas analysée**. Pour contourner ce comportement dans les bibliothèques (`project_type: lib`), il faut appeler `std.testing.refAllDecls(@This());` ou `std.testing.refAllDeclsRecursive(@This());` dans un bloc `test`.
+**Critical compiler blind spot**: Zig uses *lazy semantic analysis*. The compiler **does not analyze** a public declaration (`pub fn`) or generic branch that the compiled root never references. To avoid this in libraries (`project_type: lib`), call `std.testing.refAllDecls(@This());` or `std.testing.refAllDeclsRecursive(@This());` inside a `test` block.
 
 #### 2.2 `zls` (Zig Language Server)
-- Fournit diagnostics syntaxiques (`zig ast-check`), complétion, navigation et formatage LSP (`zig fmt`).
-- **Build-on-Save** : ZLS ne réimplémente pas tout l'évaluateur `comptime` de Zig. Le pattern officiel consiste à déclarer une étape `b.step("check", ...)` dans `build.zig` qui compile l'exécutable et les tests sans générer de binaire sur disque (`-fno-emit-bin` implicite lorsque l'artefact n'est pas installé). ZLS détecte automatiquement cette étape `check` et remonte les vraies erreurs du compilateur à la sauvegarde.
-- **Limite** : couplage strict version à version. L'architecture bi-processus BSP de Zig `0.17.0` casse les versions antérieures de ZLS. ZLS n'est pas conçu comme linter autonome en CI.
+- Gives syntax diagnostics (`zig ast-check`), code completion, navigation, and LSP formatting (`zig fmt`).
+- **Build-on-Save**: ZLS does not reimplement Zig's full `comptime` evaluator. The official pattern declares a `b.step("check", ...)` step in `build.zig`. That step compiles the executable and tests without writing a binary to disk (implicit `-fno-emit-bin` when you do not call `installArtifact`). ZLS detects this `check` step automatically and reports real compiler errors on save.
+- **Limitation**: Versions stay strictly coupled. The two-process BSP architecture in Zig `0.17.0` breaks older ZLS versions. ZLS is not a standalone CI linter.
 
-#### 2.3 Linters communautaires (état réel en 2026)
-L'écosystème ne possède **pas d'équivalent mature à Clippy (Rust) ou golangci-lint (Go)**. Trois projets actifs existent :
+#### 2.3 Community Linters (Real State in 2026)
+The ecosystem has **no mature equivalent to Clippy (Rust) or golangci-lint (Go)**. Three active projects exist:
 
-1. **`DonIsaac/zlint`** (licence MIT, paquet Nixpkgs `pkgs.zig-zlint` — attention à ne pas confondre avec `pkgs.zlint` qui est le linter de certificats X.509 de ZMap !) :
-   - **Forces** : analyseur sémantique indépendant inspiré d'Oxc (analyse même le code mort ignoré par l'évaluation paresseuse de Zig), très rapide (quelques centaines de millisecondes), configuration via `zlint.json` (ex. règles `unsafe-undefined`, `homeless-try`, `unused-decls`), directives inline (`// zlint-disable-next-line`).
-   - **Limites** : projet jeune, catalogue de règles encore modeste, couverture partielle des constructeurs les plus récents de Zig `0.16`/`0.17`, pas de support SARIF mature de série.
-2. **`KurtWagner/zlinter`** (licence MIT, absent de Nixpkgs, intégré en dépendance `build.zig.zon`) :
-   - **Forces** : maintient des branches explicites par version de Zig (`#0.15.x`, `#0.16.x`), s'intègre directement comme étape `zig build lint`, offre un flag expérimental `--fix` et des sorties `--format json` / `--format zon`.
-   - **Limites** : couplé au graphe de dépendances du projet (ajoute du poids au `build.zig.zon` et au `deps.nix`), `--fix` reste expérimental, pas de sortie SARIF native.
-3. **`baskingspot/ziglint` / `AnnikaCodes/ziglint`** :
-   - Outils légers basés sur `std.zig.Ast` pour des règles stylistiques (longueur de ligne, ordre d'imports). Utiles en complément ponctuel, mais non essentiels face à `zig fmt` + `zig-zlint`.
+1. **`DonIsaac/zlint`** (MIT license, Nixpkgs package `pkgs.zig-zlint` — do not confuse it with `pkgs.zlint`, which is ZMap's X.509 certificate linter!):
+   - **Strengths**: Independent semantic analyzer modeled on Oxc. It checks dead code that Zig's lazy evaluation skips and runs in a few hundred milliseconds. You configure it in `zlint.json` (for example, `unsafe-undefined`, `homeless-try`, `unused-decls`) with inline directives (`// zlint-disable-next-line`).
+   - **Limitations**: Young project with a small rule catalog. It covers recent Zig `0.16`/`0.17` constructs only in part and has no mature built-in SARIF output.
+2. **`KurtWagner/zlinter`** (MIT license, not in Nixpkgs, added as a `build.zig.zon` dependency):
+   - **Strengths**: Keeps explicit branches per Zig version (`#0.15.x`, `#0.16.x`). It runs directly as a `zig build lint` step, has an experimental `--fix` flag, and outputs `--format json` or `--format zon`.
+   - **Limitations**: Couples to the project dependency graph (adds weight to `build.zig.zon` and `deps.nix`). `--fix` is still experimental, and it has no native SARIF output.
+3. **`baskingspot/ziglint` / `AnnikaCodes/ziglint`**:
+   - Lightweight tools built on `std.zig.Ast` for style rules (line length, import order). They can help in specific cases, but `zig fmt` and `zig-zlint` already cover core needs.
 
-> **Verdict `template-zig`** : La colonne vertébrale de la porte `--lint` repose sur `zig fmt --check`, `zig ast-check`, `zig build check -freference-trace` et `std.testing.refAllDecls`. Ajouter `pkgs.zig-zlint` en mode **informatif puis bloquant sur les règles sûres** (`zlint.json` minimal). Garder `zlinter` optionnel pour ne pas alourdir le manifeste `build.zig.zon` des projets utilisateurs.
-
----
-
-### Catégorie 3 — Analyse statique avancée, détection de bugs et métriques
-
-#### 3.1 Protections d'exécution vérifiées par le compilateur (`Debug` et `ReleaseSafe`)
-En modes `Debug` et `ReleaseSafe`, Zig injecte des vérifications matérielles et logicielles à l'exécution qui transforment la plupart des comportements indéfinis (UB) du C en paniques déterministes :
-- Dépassement arithmétique sur entiers signés et non signés (sauf opérateurs explicites `+%`, `+|`, `*%`, etc.).
-- Accès hors bornes sur slices et tableaux.
-- Décalage binaire excessif ou troncature invalide dans `@intCast`.
-- Déréférencement de pointeur `null` ou d'optionnel vide (`optional.?`).
-- Déballage erroné d'union d'erreurs (`unreachable` / `catch unreachable`).
-- Violation de sentinelle (ex. octet nul manquant sur `[:0]const u8`).
-- Violation d'alignement mémoire sur pointeurs.
-- Lecture d'un champ inactif d'une union taguée.
-- Détection de mémoire non initialisée (`undefined` rempli d'octets sentinelles `0xaa` en `Debug`).
-
-#### 3.2 Assertions statiques `comptime`, `std.debug.assert` et `zig ast-check`
-- **`comptime` assertions** : permettent de prouver des invariants structurels à la compilation (taille d'une struct `@sizeOf`, alignement `@alignOf`, champs présents via `@hasField`, bornes de tables statiques). Un échec bloque la compilation avant même l'exécution des tests.
-- **`std.debug.assert(cond)`** : actif en `Debug` et `ReleaseSafe`, converti en indice d'optimisation `unreachable` en `ReleaseFast`/`ReleaseSmall`. Attention : ne jamais mettre d'effet de bord dans un `assert` ! Pour les invariants qui doivent rester actifs même en `ReleaseFast` (approche TigerStyle), définir un helper `assertAlways(cond)` qui appelle `@panic(...)`.
-- **`zig ast-check <file>`** : validation syntaxique et structurelle instantanée sans codegen, utile pour vérifier rapidement les fichiers générés ou isolés.
-
-#### 3.3 Analyse statique pour l'interopérabilité C (`clang-tidy` & `translate-c`)
-De nombreux projets Zig lient des bibliothèques C (`.addCSourceFile`). Deux évolutions majeures s'imposent en 2026 :
-- **Fin de `@cImport`** : déprécié en `0.16.0` et supprimé en `0.17.0`. Les templates doivent privilégier la traduction C déclarée dans `build.zig` (`b.addTranslateC` en 0.16, ou paquet `translate-c` en 0.17) et les définitions explicites `std.c`.
-- **Analyse des sources C locales** : lorsque le projet contient des fichiers `.c`/`.h` dans `csrc/`, déclencher conditionnellement `clang-tidy` (et `sanitize_c = .full` dans `build.zig`) dans la porte `--lint` / `--security`.
-
-#### 3.4 Métriques de code et complexité (bilan honnête)
-L'écosystème Zig souffre d'un **déficit marqué en outils de métriques** :
-- **`lizard`** (`pkgs.lizard`, licence MIT) : **seul outil généraliste mature** qui supporte nativement Zig (`lizard -l zig src/`) pour mesurer la complexité cyclomatique (CCN), le nombre de lignes effectives (NLOC), les tokens et le nombre de paramètres par fonction. Il permet d'imposer un seuil (ex. `--CCN 15 --length 80`) dans la porte `--lint`.
-- **`scc`** et **`tokei`** : comptent très vite les lignes (SLOC/commentaires) pour Zig, mais **ne calculent pas la complexité cyclomatique** pour ce langage.
-- **Outils natifs émergents** : des prototypes communautaires (comme `Docent`) ou de petits analyseurs maison basés sur `std.zig.Ast` apparaissent, mais aucun standard industriel (type SonarQube/Radon) ne couvre Zig en 2026.
+> **`template-zig` verdict**: Build the `--lint` gate around `zig fmt --check`, `zig ast-check`, `zig build check -freference-trace`, and `std.testing.refAllDecls`. Add `pkgs.zig-zlint` as **advisory first, then blocking on safe rules** (minimal `zlint.json`). Keep `zlinter` optional so user projects do not get extra `build.zig.zon` dependencies.
 
 ---
 
-### Catégorie 4 — Sécurité SAST, durcissement binaire, Policy-as-Code, Secrets et Supply Chain
+### Category 3 — Advanced Static Analysis, Bug Detection, and Metrics
 
-#### 4.1 Arbitrage `ReleaseSafe` vs `ReleaseFast`
-C'est une décision de sécurité architecturale majeure :
-- **`ReleaseSafe`** active les optimisations LLVM (`-O2`/`-O3`) **tout en conservant toutes les vérifications de sûreté** (bornes, overflows, alignement, champs d'union). Le surcoût moyen est généralement faible (5 % à 15 % selon les charges), alors que la surface d'exploitation mémoire (buffer overflow, integer overflow) chute drastiquement.
-- **`ReleaseFast`** supprime toutes les vérifications : une violation devient un **comportement indéfini exploitable** (identique au C non vérifié).
-- **Politique `template-zig`** : **`ReleaseSafe` est le profil de production par défaut**. Le passage à `ReleaseFast` ou `@setRuntimeSafety(false)` sur un bloc précis exige un benchmark mesuré et un commentaire justificatif explicite.
+#### 3.1 Compiler-Checked Runtime Protections (`Debug` and `ReleaseSafe`)
+In `Debug` and `ReleaseSafe` modes, Zig inserts runtime checks. These checks turn most C undefined behavior (UB) into deterministic panics:
+- Signed and unsigned integer overflow (except with explicit operators `+%`, `+|`, `*%`, and similar).
+- Out-of-bounds access on slices and arrays.
+- Oversized bit shifts or invalid truncation in `@intCast`.
+- Dereferencing a `null` pointer or an empty optional (`optional.?`).
+- Invalid error-union unwrapping (`unreachable` / `catch unreachable`).
+- Sentinel violations (for example, a missing null byte on `[:0]const u8`).
+- Memory alignment violations on pointers.
+- Reading an inactive field of a tagged union.
+- Uninitialized memory detection (`Debug` mode fills `undefined` with `0xaa` sentinel bytes).
 
-#### 4.2 Durcissement binaire ELF/LLD et vérification `checksec`
-Le linker LLD embarqué par Zig applique de bonnes valeurs par défaut sur Linux/ELF (NX/pile non exécutable, RELRO et liaison immédiate `-z now`), mais `build.zig` doit **verrouiller explicitement** le durcissement pour les cibles hébergées (Linux/BSD) tout en restant désactivable pour `template-embedded-zig` et `template-wasm-zig` :
-- `exe.pie = true;` : active PIE (Position Independent Executable) pour ASLR.
-- `exe.link_z_relro = true;` : active `-z relro` (combiné au défaut `linker_z_now = true` du compilateur, cela produit **Full RELRO**).
-- `exe.root_module.stack_protector = 4;` (`?u32` en 0.15/0.16, seuil de taille de tampon en octets ; `0` désactive) : injecte des canaris de pile.
-- `exe.root_module.stack_check = true;` : active les sondes de débordement de pile (*stack probing*).
-- `exe.root_module.sanitize_c = .full;` (ou `.trap` en release) : active UBSan sur tout code C compilé conjointement.
-- **Contrôle automatisé en CI** : exécuter `checksec --file=zig-out/bin/<app> --output=json` dans la porte `--security` pour vérifier objectivement la présence de **Full RELRO**, **PIE**, **NX** et **Canary** sur le binaire `ReleaseSafe`.
+#### 3.2 `comptime` Static Assertions, `std.debug.assert`, and `zig ast-check`
+- **`comptime` assertions**: Prove structural invariants at compile time (struct size `@sizeOf`, alignment `@alignOf`, field presence with `@hasField`, and static table bounds). A failure stops compilation before tests even run.
+- **`std.debug.assert(cond)`**: Active in `Debug` and `ReleaseSafe`, and lowered to an `unreachable` optimization hint in `ReleaseFast`/`ReleaseSmall`. Warning: never put side effects inside an `assert`! For invariants that must stay active even in `ReleaseFast` (TigerStyle approach), define an `assertAlways(cond)` helper that calls `@panic(...)`.
+- **`zig ast-check <file>`**: Runs instant syntax and structural validation with no code generation. Use it to check generated or standalone files fast.
 
-#### 4.3 SAST : lacunes majeures de Semgrep et CodeQL
-- **CodeQL** : **aucun support pour Zig en 2026**. Inutile sur un dépôt Zig pur ; applicable uniquement si le dépôt embarque du code C/C++ significatif.
-- **Semgrep** : **aucun support sémantique ni taint-analysis natif pour Zig** (pas de règles officielles Zig ni de moteur Pro). On peut tout au plus écrire des règles locales en mode `generic` (pattern matching lexical) pour interdire des motifs dangereux précis (`@setRuntimeSafety(false)`, `@ptrCast`, `@intFromPtr`, `ReleaseFast` dans la CI, usage résiduel de `@cImport`).
+#### 3.3 Static Analysis for C Interoperability (`clang-tidy` & `translate-c`)
+Many Zig projects link C libraries (`.addCSourceFile`). Two major shifts apply in 2026:
+- **End of `@cImport`**: Deprecated in `0.16.0` and removed in `0.17.0`. Templates must use C translation declared in `build.zig` (`b.addTranslateC` in 0.16, or the `translate-c` package in 0.17) and explicit `std.c` definitions.
+- **Local C source analysis**: If a project has `.c`/`.h` files in `csrc/`, run `clang-tidy` in `--lint` / `--security`. Also set `sanitize_c = .full` in `build.zig`.
 
-#### 4.4 Secrets, Policy-as-Code et Supply Chain
-1. **Détection de secrets — `betterleaks`** (`pkgs.betterleaks` dans Nixpkgs, licence MIT) : scanne rapidement le dépôt et l'historique Git contre les fuites de clés/jetons. Sortie SARIF native.
-2. **Policy-as-Code — `OPA` / `Conftest`** (`pkgs.conftest`, licence Apache-2.0) :
-   - Valide les manifestes CI (`.github/workflows`, `.gitlab-ci.yml`), `Dockerfile`, et politiques de configuration.
-   - **Limite à anticiper** : Conftest **ne parse pas nativement le format `.zon`**. Pour appliquer des règles Rego sur `build.zig.zon` (ex. vérifier la présence de `.fingerprint`, de `.minimum_zig_version`, interdire les URL non-HTTPS ou sans `.hash`), `template-zig` doit convertir `build.zig.zon` en JSON avant l'appel à `conftest test` (via un petit utilitaire Zig compilé ou `zig2nix`/script d'extraction) afin de valider le manifeste comme document JSON.
-3. **SCA et SBOM — `Trivy`** (`pkgs.trivy`, licence Apache-2.0) :
-   - Utile immédiatement via `trivy fs --scanners secret,misconfig` (sortie SARIF) pour les conteneurs, workflows et fichiers de configuration.
-   - **Angle mort majeur** : en 2026, **Trivy (comme Syft) ne dispose toujours pas d'un parseur SCA natif complet pour `build.zig.zon`**. Les dépendances Zig épinglées par URL Git/tarball + hash `N-V-...` échappent donc aux scans CVE standards, d'autant qu'il n'existe pas de registre centralisé unique (équivalent crates.io/PyPI) avec identifiants PURL universels.
-   - **Stratégie de mitigation** :
-     - Imposer l'épinglage cryptographique strict via `zig fetch --save` (vérifié par politique Rego : aucune dépendance distante sans `.hash`).
-     - Générer un SBOM CycloneDX minimal à partir de `build.zig.zon` (nom, URL, hash, licence) pour traçabilité d'inventaire, et scanner les images finales / bibliothèques système liées (`libc`, `openssl`, etc.) avec `trivy`.
+#### 3.4 Code Metrics and Complexity (Honest Assessment)
+The Zig ecosystem has a **clear shortage of metrics tools**:
+- **`lizard`** (`pkgs.lizard`, MIT license): The **only mature general-purpose tool** with native Zig support (`lizard -l zig src/`). It measures cyclomatic complexity (CCN), lines of code (NLOC), tokens, and parameter count per function. You can enforce thresholds (for example, `--CCN 15 --length 80`) in the `--lint` gate.
+- **`scc`** and **`tokei`**: Count lines (SLOC and comments) for Zig very fast, but **do not calculate cyclomatic complexity** for Zig.
+- **Emerging native tools**: Community prototypes (such as `Docent`) and small custom analyzers built on `std.zig.Ast` exist. No industrial standard like SonarQube or Radon covers Zig in 2026.
 
 ---
 
-### Catégorie 5 — Analyse dynamique, détection de fuites, sanitizers, tests unitaires et couverture
+### Category 4 — SAST Security, Binary Hardening, Policy-as-Code, Secrets, and Supply Chain
 
-C'est le domaine où Zig brille le plus nativement.
+#### 4.1 `ReleaseSafe` vs `ReleaseFast` Trade-Off
+This is a major architectural security decision:
+- **`ReleaseSafe`** enables LLVM optimizations (`-O2`/`-O3`) **while keeping all safety checks active** (bounds, overflows, alignment, union fields). Typical overhead is small (5% to 15% depending on workload), while memory exploitation risk (buffer overflow, integer overflow) drops sharply.
+- **`ReleaseFast`** removes all safety checks. A violation becomes **exploitable undefined behavior**, just like unchecked C.
+- **`template-zig` policy**: **`ReleaseSafe` is the default production profile**. Switching to `ReleaseFast` or `@setRuntimeSafety(false)` on a specific block needs a measured benchmark and an explicit comment explaining why.
 
-#### 5.1 Détection systématique des fuites et corruption mémoire
-- **`std.testing.allocator`** : allocateur de test intégré (basé sur `DebugAllocator`). Tout bloc `test` utilisant `std.testing.allocator` **échoue automatiquement** si un seul octet fuit à la fin du test, en imprimant la pile d'allocation exacte de la fuite.
-- **`std.heap.DebugAllocator`** (remplace définitivement `GeneralPurposeAllocator` supprimé en `0.16.0`) : détecte les fuites mémoire, *double-free*, *use-after-free* et corruptions en mode `Debug` et en bancs d'essais d'intégration. Syntaxe 0.16 :
+#### 4.2 ELF/LLD Binary Hardening and `checksec` Checks
+Zig's bundled LLD linker sets good defaults on Linux/ELF (NX non-executable stack, RELRO, and `-z now` immediate binding). Even so, `build.zig` must **explicitly lock hardening** on hosted targets (Linux/BSD) while letting `template-embedded-zig` and `template-wasm-zig` disable it:
+- `exe.pie = true;`: Enables PIE (Position Independent Executable) for ASLR.
+- `exe.link_z_relro = true;`: Enables `-z relro` (combined with the compiler default `linker_z_now = true`, this produces **Full RELRO**).
+- `exe.root_module.stack_protector = 4;` (`?u32` in 0.15/0.16, buffer size threshold in bytes; `0` disables it): Adds stack canaries.
+- `exe.root_module.stack_check = true;`: Enables stack overflow probing (*stack probing*).
+- `exe.root_module.sanitize_c = .full;` (or `.trap` in release): Enables UBSan on any compiled C code.
+- **Automated CI check**: Run `checksec --file=zig-out/bin/<app> --output=json` in the `--security` gate. Confirm that the `ReleaseSafe` binary has **Full RELRO**, **PIE**, **NX**, and **Canary**.
+
+#### 4.3 SAST: Major Gaps in Semgrep and CodeQL
+- **CodeQL**: **No Zig support in 2026**. It has no value on a pure Zig repository and applies only when the repository includes significant C/C++ code.
+- **Semgrep**: **No native semantic or taint analysis for Zig** (no official Zig rules and no Pro engine support). You can write local `generic` rules (lexical pattern matching) to block dangerous patterns. Examples include `@setRuntimeSafety(false)`, `@ptrCast`, `@intFromPtr`, `ReleaseFast` in CI, and leftover `@cImport` calls.
+
+#### 4.4 Secrets, Policy-as-Code, and Supply Chain
+1. **Secret detection — `betterleaks`** (`pkgs.betterleaks` in Nixpkgs, MIT license): Scans the repository and Git history fast for leaked keys and tokens. Supports native SARIF output.
+2. **Policy-as-Code — `OPA` / `Conftest`** (`pkgs.conftest`, Apache-2.0 license):
+   - Checks CI manifests (`.github/workflows`, `.gitlab-ci.yml`), `Dockerfile`, and configuration policies.
+   - **Limitation to plan for**: Conftest **does not parse `.zon` natively**. To run Rego rules on `build.zig.zon`, `template-zig` must convert it to JSON before calling `conftest test`. These rules can check `.fingerprint`, check `.minimum_zig_version`, and block non-HTTPS or unhashed URLs. A small compiled Zig helper or extraction script lets Conftest validate the manifest as JSON.
+3. **SCA and SBOM — `Trivy`** (`pkgs.trivy`, Apache-2.0 license):
+   - Useful immediately with `trivy fs --scanners secret,misconfig` (SARIF output) for containers, workflows, and config files.
+   - **Major blind spot**: In 2026, **Trivy (like Syft) still lacks a full native SCA parser for `build.zig.zon`**. Zig dependencies pinned by Git/tarball URL and `N-V-...` hash miss standard CVE scans. Zig also has no single central registry (like crates.io or PyPI) with universal PURL identifiers.
+   - **Mitigation strategy**:
+     - Enforce strict cryptographic pinning with `zig fetch --save` and check it with Rego policy (no remote dependency without `.hash`).
+     - Generate a minimal CycloneDX SBOM from `build.zig.zon` (name, URL, hash, license) for inventory tracking. Scan final images and linked system libraries (`libc`, `openssl`, and others) with `trivy`.
+
+---
+
+### Category 5 — Dynamic Analysis, Leak Detection, Sanitizers, Unit Tests, and Coverage
+
+Zig has its strongest native capabilities here.
+
+#### 5.1 Systematic Leak and Memory Corruption Detection
+- **`std.testing.allocator`**: Built-in test allocator (based on `DebugAllocator`). Any `test` block that uses `std.testing.allocator` **fails automatically** if one byte leaks at test end. It also prints the exact allocation stack trace.
+- **`std.heap.DebugAllocator`** (permanently replaces `GeneralPurposeAllocator`, removed in `0.16.0`): Detects memory leaks, *double-free*, *use-after-free*, and corruption in `Debug` mode and integration tests. Zig 0.16 syntax:
   ```zig
   var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
   defer std.debug.assert(debug_allocator.deinit() == .ok);
   ```
 
-#### 5.2 Injection exhaustive de pannes mémoire (`FailingAllocator` & `checkAllAllocationFailures`)
-C'est l'un des **superpouvoirs uniques de Zig** pour la fiabilité système :
-- **`std.testing.FailingAllocator`** : enveloppe un allocateur et force un échec `error.OutOfMemory` à la $N$-ième allocation.
-- **`std.testing.checkAllAllocationFailures(backing_allocator, test_fn, extra_args)`** : exécute automatiquement `test_fn` en boucle, en faisant échouer la 1ʳᵉ allocation, puis la 2ᵉ, puis la 3ᵉ, etc., jusqu'à la réussite complète. À chaque itération, `std.testing.allocator` vérifie que **zéro octet n'a fui** (validation exhaustive de tous les `errdefer` sur chaque chemin OOM).
+#### 5.2 Exhaustive Memory Fault Injection (`FailingAllocator` & `checkAllAllocationFailures`)
+This is one of Zig's **unique superpowers** for system reliability:
+- **`std.testing.FailingAllocator`**: Wraps an allocator and forces `error.OutOfMemory` on the $N$-th allocation.
+- **`std.testing.checkAllAllocationFailures(backing_allocator, test_fn, extra_args)`**: Runs `test_fn` in a loop. It fails the 1st allocation, then the 2nd, then the 3rd, and so on until the call succeeds. On every run, `std.testing.allocator` checks for **zero leaked bytes**, validating every `errdefer` on every OOM path.
 
-#### 5.3 Sanitizers et Valgrind
-- **UBSan sur code C** : `.sanitize_c = .full` dans `b.createModule(...)` (ou `.trap`).
-- **ThreadSanitizer (TSan)** : `.sanitize_thread = true` dans `b.createModule(...)` (requiert le backend LLVM sur plateformes supportées). Détecte les *data races* sur code multi-threadé.
-- **AddressSanitizer (ASan)** : pas de drapeau intégré clé-en-main aussi fluide que `cargo -Z build-std` pour du Zig pur sans C ; utilisable sur les unités C compilées via `addCSourceFile(..., &.{"-fsanitize=address"})`. Sur du Zig pur, `DebugAllocator` + `Debug`/`ReleaseSafe` couvrent déjà la majorité des erreurs mémoire spatiales et temporelles.
-- **Valgrind (`memcheck`)** : fonctionne sur les binaires Zig compilés en `Debug` **avec `-fllvm`** (`.use_llvm = true`), idéalement avec `std.heap.c_allocator` (ou détection Valgrind sur les allocations `mmap`), utile pour vérifier les frontières FFI/C.
+#### 5.3 Sanitizers and Valgrind
+- **UBSan on C code**: Set `.sanitize_c = .full` (or `.trap`) in `b.createModule(...)`.
+- **ThreadSanitizer (TSan)**: Set `.sanitize_thread = true` in `b.createModule(...)` (needs the LLVM backend on supported platforms). It finds *data races* in multi-threaded code.
+- **AddressSanitizer (ASan)**: Zig has no turnkey flag like `cargo -Z build-std` for pure Zig without C. You can enable it on compiled C files with `addCSourceFile(..., &.{"-fsanitize=address"})`. On pure Zig code, `DebugAllocator` plus `Debug`/`ReleaseSafe` already catch most spatial and temporal memory bugs.
+- **Valgrind (`memcheck`)**: Works on Zig binaries compiled in `Debug` mode **with `-fllvm`** (`.use_llvm = true`), ideally with `std.heap.c_allocator` (or Valgrind detection on `mmap` allocations). It is useful for checking FFI/C boundaries.
 
-#### 5.4 Couverture de code (`kcov` vs `llvm-cov`)
-- **`llvm-cov` (source-based coverage)** : **non supporté nativement** par le compilateur Zig en 2026 (absence de génération des profils d'instrumentation Clang `-fprofile-instr-generate -fcoverage-mapping` pour le code Zig).
-- **`kcov`** (`pkgs.kcov` dans Nixpkgs) : **standard de facto** pour la couverture de tests Zig (sortie HTML + Cobertura XML).
-- **Piège critique depuis Zig 0.15+** : le backend x86_64 self-hosted par défaut en `Debug` produit des informations DWARF incompatibles avec `kcov`, générant des **rapports vides (0,0 %)**. Il est impératif de forcer **`.use_llvm = true`** (ou `-fllvm`) sur la cible de test dédiée à la couverture (`zig build test -Dcoverage=true`).
-- *Contrainte environnementale* : `kcov` utilise `ptrace` (ou `perf`), ce qui échoue dans certains conteneurs Docker/sandbox restreints (`SYS_PTRACE` requis). Prévoir une détection propre dans le script de vérification.
+#### 5.4 Code Coverage (`kcov` vs `llvm-cov`)
+- **`llvm-cov` (source-based coverage)**: **Not supported natively** by the Zig compiler in 2026. Zig does not generate Clang instrumentation profiles (`-fprofile-instr-generate -fcoverage-mapping`) for Zig code.
+- **`kcov`** (`pkgs.kcov` in Nixpkgs): The **de facto standard** for Zig test coverage (HTML and Cobertura XML output).
+- **Critical trap from Zig 0.15+**: The default self-hosted x86_64 backend in `Debug` mode emits DWARF data incompatible with `kcov`, which causes **empty reports (0.0%)**. You must force **`.use_llvm = true`** (or `-fllvm`) on the coverage test target (`zig build test -Dcoverage=true`).
+- *Environment constraint*: `kcov` uses `ptrace` (or `perf`), which fails in restricted Docker or sandbox containers (`SYS_PTRACE` needed). Detect this cleanly in the check script.
 
-#### 5.5 Assertions `std.testing` et *custom test runners*
-`std.testing` fournit `expect`, `expectEqual`, `expectEqualDeep`, `expectEqualSlices`, `expectEqualStrings`, `expectError`, `expectApproxEqAbs`.  
-Le runner par défaut de Zig affiche un résumé console minimal sans sortie JUnit XML. Pour les pipelines CI nécessitant un rapport structuré, `b.addTest(.{ .test_runner = .{ .path = ..., .mode = .simple } })` permet d'injecter un *custom test runner* léger (ou des runners communautaires) émettant du JUnit XML ou du JSON.
+#### 5.5 `std.testing` Assertions and Custom Test Runners
+`std.testing` gives `expect`, `expectEqual`, `expectEqualDeep`, `expectEqualSlices`, `expectEqualStrings`, `expectError`, and `expectApproxEqAbs`.  
+The default Zig test runner prints a minimal console summary with no JUnit XML output. CI pipelines that need structured reports can use `b.addTest(.{ .test_runner = .{ .path = ..., .mode = .simple } })`. This injects a lightweight *custom test runner* that outputs JUnit XML or JSON.
 
 ---
 
-### Catégorie 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing et Chaos
+### Category 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing, and Chaos
 
-#### 6.1 Fuzzing natif (`std.testing.fuzz` + `*std.testing.Smith`)
-En Zig `0.16.0`, le fuzzing guidé par couverture intégré au langage franchit un cap majeur :
-- **Rupture d'API 0.15 → 0.16** : le callback ne reçoit plus `[]const u8`, mais **`*std.testing.Smith`**. Ce générateur structuré produit des types arbitraires (`smith.value(T)`), des plages (`smith.valueRangeAtMost`), des tranches pondérées (`smith.sliceWeightedBytes`), des tampons (`smith.bytes`) et un signal de fin garanti (`smith.eos()`).
-- **Double mode d'exécution** :
-  - `zig build test` : rejoue le corpus existant comme **tests de régression instantanés** (porte `--unit`).
-  - `zig build test --fuzz=30s` ou `--fuzz=10K` : lance une campagne bornée de fuzzing guidé par couverture (porte `--fuzz`).
-- **Piège CI critique** : lancer `zig build test --fuzz` **sans limite explicite** lance une boucle infinie et tente d'ouvrir l'interface `--webui`, bloquant définitivement un runner CI *headless*. Toujours imposer une borne finie (`--fuzz=30s` en PR, `--fuzz=15m` en nightly).
+#### 6.1 Native Fuzzing (`std.testing.fuzz` + `*std.testing.Smith`)
+In Zig `0.16.0`, built-in coverage-guided fuzzing reaches a major milestone:
+- **0.15 → 0.16 API break**: The callback no longer receives `[]const u8`. It now receives **`*std.testing.Smith`**, a structured generator for arbitrary types (`smith.value(T)`), ranges (`smith.valueRangeAtMost`), weighted slices (`smith.sliceWeightedBytes`), buffers (`smith.bytes`), and a guaranteed end signal (`smith.eos()`).
+- **Dual execution mode**:
+  - `zig build test`: Replays the existing corpus as **instant regression tests** (`--unit` gate).
+  - `zig build test --fuzz=30s` or `--fuzz=10K`: Runs a bounded coverage-guided fuzzing campaign (`--fuzz` gate).
+- **Critical CI trap**: Running `zig build test --fuzz` **with no explicit bound** starts an infinite loop and tries to open the `--webui` interface. This hangs a *headless* CI runner forever. Always pass a finite bound (`--fuzz=30s` on PRs, `--fuzz=15m` on nightly builds).
 
-#### 6.2 Fuzzing externe haute performance (`AFL++` / `libFuzzer`)
-Pour des campagnes intensives longue durée (parseurs réseau, formats binaires, cryptographie) ou lorsque le fuzzing natif rencontre une régression plateforme :
-- **AFL++** (`pkgs.aflplusplus`) reste la référence externe via compilation en bibliothèque statique incluant le runtime compilateur :
+#### 6.2 High-Performance External Fuzzing (`AFL++` / `libFuzzer`)
+Use external fuzzers for long intensive runs (network parsers, binary formats, cryptography) or if native fuzzing hits a platform regression:
+- **AFL++** (`pkgs.aflplusplus`) stays the external benchmark. Compile a static library that includes the compiler runtime:
   ```bash
   zig build-lib -static -fcompiler-rt -flto -O ReleaseSafe fuzz_harness.zig
   afl-clang-lto -o fuzz_target libfuzz_harness.a
   afl-fuzz -i corpus/ -o out/ -- ./fuzz_target
   ```
-- Des kits communautaires comme **`zig-afl-kit`** automatisent l'intégration LTO persistante (dizaines de milliers d'exécutions/seconde). Note : préférer `build-lib -fcompiler-rt` à `build-obj` pour éviter les symboles manquants (`__zig_probe_stack`).
-- **libFuzzer** : utilisable de façon analogue en exportant `LLVMFuzzerTestOneInput` via `export fn` et en liant avec `clang -fsanitize=fuzzer`.
+- Community kits like **`zig-afl-kit`** automate persistent LTO runs (tens of thousands of executions per second). Note: use `build-lib -fcompiler-rt` instead of `build-obj` to avoid missing symbols (`__zig_probe_stack`).
+- **libFuzzer**: Works in the same way. Export `LLVMFuzzerTestOneInput` with `export fn` and link with `clang -fsanitize=fuzzer`.
 
-#### 6.3 Property-Based Testing (PBT) avec *shrinking*
-Deux bibliothèques pure-Zig comblent désormais l'absence historique de PBT avec réduction automatique de contre-exemples (*shrinking*) :
-- **`CogitatorTech/minish`** (fin 2025, zéro dépendance) : plus de 20 générateurs intégrés, combinateurs (`map`, `flatMap`, `filter`, `oneOf`, `frequency`) et *shrinking* automatique.
-- **`phiat/zigcheck`** : PBT de style QuickCheck avec graines reproductibles et *shrinking*.
-- **Alternative zéro dépendance** : pour `template-zig` de base, des tests de propriétés déterministes écrits avec `std.Random.DefaultPrng.init(seed)` couplés à `std.testing.Smith` évitent d'imposer une dépendance externe dès le squelette minimal, tout en recommandant `minish` pour les projets algorithmiques.
+#### 6.3 Property-Based Testing (PBT) with Shrinking
+Two pure-Zig libraries now fill the historical gap in PBT with automatic counterexample reduction (*shrinking*):
+- **`CogitatorTech/minish`** (late 2025, zero dependencies): More than 20 built-in generators, combinators (`map`, `flatMap`, `filter`, `oneOf`, `frequency`), and automatic *shrinking*.
+- **`phiat/zigcheck`**: QuickCheck-style PBT with reproducible seeds and *shrinking*.
+- **Zero-dependency alternative**: In the base `template-zig`, write deterministic property tests with `std.Random.DefaultPrng.init(seed)` and `std.testing.Smith`. This avoids adding an external dependency to the minimal skeleton, while `minish` is still a good choice for algorithm-heavy projects.
 
-#### 6.4 Chaos OOM et Mutation Testing
-- **Chaos mémoire déterministe** : `std.testing.checkAllAllocationFailures` constitue déjà une forme de chaos engineering mémoire déterministe à coût quasi nul.
-- **Mutation testing** : **`oly-wan-kenobi/zentinel`** (écrit en Zig pour Zig) mute les opérateurs (`<` → `<=`, `and` → `or`, etc.) et calcule un score de mutation. Outil prometteur mais **encore très jeune, expérimental et absent de Nixpkgs** : à ne pas rendre bloquant dans `template-zig` en 2026.
-
----
-
-### Catégorie 7 — Vérification formelle, preuves `comptime` et recherche (2022–2026)
-
-Zig ne possède ni *borrow checker* (Rust) ni sous-ensemble formellement prouvé intégré (Ada/SPARK). En 2026, quatre niveaux de rigueur coexistent :
-
-1. **Preuves structurelles `comptime`** (niveau 1 — production immédiate) :
-   - Vérification statique de tables de correspondance, de tailles d'en-têtes binaires (`comptime assert(@sizeOf(Header) == 64)`), de propriétés d'alignement et exécution de tests unitaires dans des blocs `comptime` (garantissant l'absence de comportement indéfini à la compilation).
-2. **Discipline TigerStyle & Deterministic Simulation Testing (DST)** (niveau 2 — référence industrielle en Zig) :
-   - Popularisée par **TigerBeetle** (base de données distribuée écrite entièrement en Zig), cette méthodologie compense l'absence de vérificateur formel par la rigueur structurelle :
-     - **Assertions appariées** (préconditions, postconditions, invariants de boucle) maintenues **actives en production** (`ReleaseSafe` ou panique explicite).
-     - **Allocation statique à l'initialisation** : aucune allocation dynamique après le démarrage sur les chemins critiques.
-     - **Contrôle borné** : pas de récursion, toutes les boucles ont une borne supérieure explicite.
-     - **DST (inspiré de VOPR + Vörtex)** : grâce à l'injection explicite de **`std.Io`** en Zig `0.16.0` et d'un PRNG à graine fixe, tout le système (temps, disque, réseau, pannes, réordonnancement de paquets) devient simulable de façon 100 % déterministe dans un seul processus. Toute panne découverte est rejouable à l'infini à partir de sa graine (`seed`).
-3. **Exécution symbolique et Bounded Model Checking via LLVM / C ABI** (niveau 3 — ciblé sur noyaux critiques) :
-   - **`KLEE`** : Zig peut émettre du bitcode LLVM via `-femit-llvm-bc`. Des chercheurs et ingénieurs alimentent KLEE avec ce bitcode pour explorer symboliquement des fonctions pures (parseurs, logique cryptographique) et prouver l'absence de panique/dépassement. La mise en œuvre reste artisanale (compatibilité des intrinsèques LLVM et version de LLVM 22 vs KLEE).
-   - **`CBMC`** : utilisable sur des fonctions Zig exportées en C ABI (`export fn`) ou traduites en C, avec un effort d'isolation important.
-4. **Recherche active 2024–2026 (Lean 4 & SMT/Z3)** (niveau 4 — expérimental) :
-   - **`Zean`** (OKcontract Labs) : traducteur open-source d'un sous-ensemble de Zig vers des modèles exécutables **Lean 4** pour prouver mathématiquement des contrats mémoire et algorithmiques.
-   - **`KERN`** : passerelle de vérification en Zig validant des certificats de preuve **Z3** (DAG haché).
-   - **Bilan honnête** : en fin 2026, aucun outil formel prêt pour la production générale n'égale Kani (Rust) ou GNATprove (SPARK). Dans `template-zig`, la voie pragmatique SOTA combine **invariants `comptime` + `ReleaseSafe` + `checkAllAllocationFailures` + architecture injectable via `std.Io` prête pour le DST**.
+#### 6.4 OOM Chaos and Mutation Testing
+- **Deterministic memory chaos**: `std.testing.checkAllAllocationFailures` already gives deterministic memory chaos testing at almost zero cost.
+- **Mutation testing**: **`oly-wan-kenobi/zentinel`** (written in Zig for Zig) mutates operators (`<` → `<=`, `and` → `or`, and similar) and computes a mutation score. The tool is promising, but it is **still very young, experimental, and absent from Nixpkgs**. Do not make it a blocking gate in `template-zig` in 2026.
 
 ---
 
-### Catégorie 8 — Harness Engineering pour agents IA & Architecture héritable (`template-zig` → `template-<techno>-zig`)
+### Category 7 — Formal Verification, `comptime` Proofs, and Research (2022–2026)
 
-#### 8.1 Portes de vérification en couches (*silent-on-success*)
-Un agent IA gaspille son budget de contexte dès que les commandes de vérification affichent des centaines de lignes de logs sur succès. Chaque porte de `scripts/verify-zig.sh` applique le principe **silent-on-success** (sortie vide et code `0` si tout passe ; sortie diagnostique tronquée et actionnable sur échec) :
+Zig has neither a *borrow checker* (Rust) nor a built-in formally proven subset (Ada/SPARK). In 2026, four levels of rigor coexist:
 
-| Porte | Cible / Budget temps | Outils exécutés | Bloquant PR |
+1. **Structural `comptime` proofs** (Level 1 — immediate production use):
+   - Statically check lookup tables, binary header sizes (`comptime assert(@sizeOf(Header) == 64)`), and alignment properties. You can also run unit tests inside `comptime` blocks to guarantee zero undefined behavior at compile time.
+2. **TigerStyle discipline & Deterministic Simulation Testing (DST)** (Level 2 — industrial reference in Zig):
+   - **TigerBeetle** (a distributed database written entirely in Zig) popularized this method. It makes up for the lack of a formal verifier through structural rigor:
+     - **Paired assertions** (preconditions, postconditions, loop invariants) kept **active in production** (`ReleaseSafe` or explicit panic).
+     - **Static allocation at startup**: Zero dynamic allocation after initialization on critical paths.
+     - **Bounded control flow**: No recursion, and every loop has an explicit upper bound.
+     - **DST (inspired by VOPR + Vörtex)**: Explicit **`std.Io`** injection in Zig `0.16.0` and a fixed-seed PRNG make the full system 100% deterministic in one process. This includes time, disk, network, faults, and packet reordering. Any bug found replays identically from its `seed`.
+3. **Symbolic execution and Bounded Model Checking through LLVM / C ABI** (Level 3 — targeted at critical kernels):
+   - **`KLEE`**: Zig can emit LLVM bitcode with `-femit-llvm-bc`. Researchers and engineers feed this bitcode into KLEE to explore pure functions (parsers, cryptographic logic) symbolically and prove the absence of panics or overflows. Setup is still manual because of LLVM intrinsic differences and LLVM 22 vs KLEE version gaps.
+   - **`CBMC`**: Works on Zig functions exported through the C ABI (`export fn`) or translated to C, but needs heavy isolation work.
+4. **Active research 2024–2026 (Lean 4 & SMT/Z3)** (Level 4 — experimental):
+   - **`Zean`** (OKcontract Labs): Open-source translator from a Zig subset to executable **Lean 4** models to prove memory and algorithmic contracts mathematically.
+   - **`KERN`**: A verification bridge in Zig that checks **Z3** proof certificates (hashed DAG).
+   - **Honest assessment**: In late 2026, no production-ready formal tool matches Kani (Rust) or GNATprove (SPARK). For `template-zig`, the practical SOTA path combines **`comptime` invariants + `ReleaseSafe` + `checkAllAllocationFailures` + `std.Io` injection ready for DST**.
+
+---
+
+### Category 8 — Harness Engineering for AI Agents & Inheritable Architecture (`template-zig` → `template-<techno>-zig`)
+
+#### 8.1 Layered Verification Gates (*Silent-on-Success*)
+An AI agent wastes its context budget when check commands print hundreds of log lines on success. Each gate in `scripts/verify-zig.sh` follows the **silent-on-success** rule. It prints nothing and exits `0` on success, and prints truncated, actionable diagnostics on failure:
+
+| Gate | Target / Time Budget | Tools Run | Blocking PR |
 | :--- | :--- | :--- | :---: |
-| **`--lint`** | Rapide (< 15 s) | `zig fmt --check .`, `zig ast-check` (fichiers modifiés), `zig build check -freference-trace=16`, `zig-zlint` (si configuré), `lizard -l zig --CCN 15` | Oui |
-| **`--unit`** | Rapide (< 60 s) | `zig build test --summary none` (exécute unit tests + `std.testing.allocator` leak check + `checkAllAllocationFailures` + corpus `fuzz` en mode régression + `refAllDecls`) | Oui |
-| **`--coverage`** | Moyen (< 2 min) | `zig build test -Dcoverage=true` avec `kcov` (`.use_llvm = true`), vérification de seuil minimal | CI / Optionnel local |
-| **`--security`** | Moyen (< 60 s) | `betterleaks`, `trivy fs --scanners secret,misconfig`, `conftest test` (CI + JSON extrait de `build.zig.zon`), règles Semgrep génériques (interdiction `@setRuntimeSafety(false)` sans justification), `checksec` sur le binaire `ReleaseSafe` | Oui |
-| **`--release-safe`** | Moyen (< 90 s) | `zig build -Doptimize=ReleaseSafe` + smoke tests de cross-compilation (`-Dtarget=x86_64-linux-musl`, `aarch64-linux-musl`) | Oui |
-| **`--fuzz`** | Borné (30 s PR / 15 m nightly) | `zig build test --fuzz=30s` (borne finie obligatoire, jamais `--fuzz` nu !) | Nightly / PR critique |
-| **`--all`** | Complet | Chaîne `--lint` → `--unit` → `--release-safe` → `--security` (puis `--fuzz` si demandé) | Oui (CI principale) |
+| **`--lint`** | Fast (< 15 s) | `zig fmt --check .`, `zig ast-check` (changed files), `zig build check -freference-trace=16`, `zig-zlint` (if configured), `lizard -l zig --CCN 15` | Yes |
+| **`--unit`** | Fast (< 60 s) | `zig build test --summary none` (runs unit tests + `std.testing.allocator` leak check + `checkAllAllocationFailures` + `fuzz` corpus regression + `refAllDecls`) | Yes |
+| **`--coverage`** | Medium (< 2 min) | `zig build test -Dcoverage=true` with `kcov` (`.use_llvm = true`), minimum threshold check | CI / Optional local |
+| **`--security`** | Medium (< 60 s) | `betterleaks`, `trivy fs --scanners secret,misconfig`, `conftest test` (CI + JSON extracted from `build.zig.zon`), generic Semgrep rules (block `@setRuntimeSafety(false)` without justification), `checksec` on `ReleaseSafe` binary | Yes |
+| **`--release-safe`** | Medium (< 90 s) | `zig build -Doptimize=ReleaseSafe` + cross-compilation smoke tests (`-Dtarget=x86_64-linux-musl`, `aarch64-linux-musl`) | Yes |
+| **`--fuzz`** | Bounded (30 s PR / 15 m nightly) | `zig build test --fuzz=30s` (finite bound mandatory; never bare `--fuzz`!) | Nightly / Critical PR |
+| **`--all`** | Full | Chains `--lint` → `--unit` → `--release-safe` → `--security` (then `--fuzz` if requested) | Yes (main CI) |
 
-#### 8.2 Règles `.agents/stack-zig.md` et pièges n° 1 des LLM en Zig
-Zig est l'un des langages où les LLM commettent le plus d'erreurs de compilation au premier essai, car leurs poids contiennent massivement du code **Zig 0.11 / 0.12 / 0.13** désormais obsolète. Le fichier `.agents/stack-zig.md` doit imposer des garde-fous explicites :
+#### 8.2 `.agents/stack-zig.md` Rules and #1 LLM Pitfalls in Zig
+LLMs make frequent first-try compile errors in Zig because their weights contain massive amounts of obsolete **Zig 0.11 / 0.12 / 0.13** code. `.agents/stack-zig.md` must set explicit guardrails:
 
-1. **Mode d'échec n° 1 — Hallucination d'anciennes API Zig (0.11–0.14)** :
-   - *Erreurs typiques* : `std.io.getStdOut().writer()`, `std.heap.GeneralPurposeAllocator`, `std.ArrayList(u8).init(allocator)`, `b.addStaticLibrary(...)`, `.root_source_file` passé directement à `b.addExecutable`, `usingnamespace`, `@Type(...)`, `fn(ctx, []const u8)` pour `std.testing.fuzz`, `@cImport(...)`.
-   - *Contre-mesure obligatoire dans le harness* : avant d'utiliser une API de la `std` ou de `std.Build`, **toujours vérifier la version exacte (`zig version`), interroger `ctx7` ou inspecter directement la `std` installée localement** (chemin fourni par `zig env` → `std_dir`).
-2. **Oubli de `errdefer` sur chemins d'erreur** :
-   - Toute ressource allouée avant un `try` qui n'est pas libérée dans la fonction doit posséder un `errdefer`. Rendre obligatoire un test `std.testing.checkAllAllocationFailures` sur toute fonction effectuant 2 allocations ou plus.
-3. **Conversions dangereuses sans garde (`@intCast`, `@truncate`, `@ptrCast`)** :
-   - Interdire `@intCast` sur des données externes non validées. Vérifier les bornes explicitement ou utiliser `std.math.cast(T, val) orelse return error.Overflow`.
-4. **Usage abusif de `ReleaseFast` ou `@setRuntimeSafety(false)`** :
-   - Toujours compiler la production en `ReleaseSafe`. Interdire `@setRuntimeSafety(false)` sans justification de benchmark documentée.
-5. **Pièges d'outillage spécifiques 0.15–0.17** :
-   - Ne jamais lancer `zig build test --fuzz` sans limite (`--fuzz=30s`).
-   - Ne jamais lancer `kcov` sans `-Dcoverage=true` (`.use_llvm = true`).
-   - Ne jamais éditer manuellement le `.hash` ou le `.fingerprint` dans `build.zig.zon` : utiliser `zig fetch --save` ou la suggestion officielle du compilateur.
-   - Appeler `std.testing.refAllDecls(@This())` dans les bibliothèques pour contourner l'analyse paresseuse.
+1. **Failure mode #1 — Hallucinating old Zig APIs (0.11–0.14)**:
+   - *Typical errors*: `std.io.getStdOut().writer()`, `std.heap.GeneralPurposeAllocator`, `std.ArrayList(u8).init(allocator)`, `b.addStaticLibrary(...)`, `.root_source_file` passed directly to `b.addExecutable`, `usingnamespace`, `@Type(...)`, `fn(ctx, []const u8)` for `std.testing.fuzz`, and `@cImport(...)`.
+   - *Mandatory harness countermeasure*: Before you use any `std` or `std.Build` API, **run `zig version` and check `ctx7`**. You can also read the local `std` source at `zig env` → `std_dir`.
+2. **Missing `errdefer` on error paths**:
+   - Every resource allocated before a `try` and not freed in the function must have an `errdefer`. Add a `std.testing.checkAllAllocationFailures` test for every function that makes 2 or more allocations.
+3. **Unchecked dangerous casts (`@intCast`, `@truncate`, `@ptrCast`)**:
+   - Forbid `@intCast` on untrusted external input. Check bounds explicitly or use `std.math.cast(T, val) orelse return error.Overflow`.
+4. **Misuse of `ReleaseFast` or `@setRuntimeSafety(false)`**:
+   - Always compile production builds in `ReleaseSafe`. Forbid `@setRuntimeSafety(false)` without a documented benchmark justification.
+5. **Tooling traps specific to 0.15–0.17**:
+   - Never run `zig build test --fuzz` without a bound (`--fuzz=30s`).
+   - Never run `kcov` without `-Dcoverage=true` (`.use_llvm = true`).
+   - Never edit `.hash` or `.fingerprint` manually in `build.zig.zon`. Use `zig fetch --save` or the compiler suggestion.
+   - Call `std.testing.refAllDecls(@This())` in libraries to defeat lazy analysis.
 
-#### 8.3 Mécanismes exacts d'héritabilité (`template-base` → `template-zig` → `template-<techno>-zig`)
-Pour que `template-http-zig`, `template-embedded-zig` ou `template-wasm-zig` étendent `template-zig` sans dupliquer la plomberie ni casser les portes de qualité, quatre points d'extension explicites sont nécessaires :
+#### 8.3 Exact Inheritance Mechanisms (`template-base` → `template-zig` → `template-<techno>-zig`)
+Child templates (`template-http-zig`, `template-embedded-zig`, `template-wasm-zig`) must extend `template-zig` without duplicating plumbing or breaking quality gates. Four explicit extension points make this possible:
 
-1. **Couche Nix composable (`nix/parts/zig.nix`)** :
-   - Basée sur `flake-parts`. Expose des options surchargables (`zigPkg`, `zlsPkg`, `extraZigPackages`, `zigBuildFlags`, `enableKcov`).
-   - Un template enfant comme `template-embedded-zig` ajoute simplement `probe-rs` ou `openocd` dans `extraZigPackages` et désactive le durcissement ELF hôte (`-Dharden=false`). Un template `template-wasm-zig` ajoute `wasmtime` et `binaryen`.
-2. **Contrat `build.zig` modulaire (`project_type: exe | lib`)** :
-   - `template-zig` expose systématiquement le module cœur via `b.addModule("<project_name>", ...)` (consommable par d'autres paquets Zig ou par la couche applicative d'un enfant).
-   - En mode `lib`, `build.zig` crée une bibliothèque via `b.addLibrary(.{ .linkage = linkage, ... })` et appelle `refAllDecls` dans les tests. En mode `exe`, il crée l'exécutable avec `root_module` important le module cœur.
-   - Les options `-Dharden=true|false` et `-Dcoverage=true|false` ainsi que les étapes `check` et `test` constituent le **contrat minimal immuable** que tout template enfant conserve.
-3. **Architecture drop-in des scripts (`scripts/verify.d/`)** :
-   - Le routeur `scripts/verify.sh` (hérité de `template-base`) exécute les scripts exécutables dans `scripts/verify.d/` triés par préfixe numérique et filtrés par porte (`--lint`, `--unit`, `--security`, `--release-safe`, `--fuzz`) :
-     - `00-base-*.sh` (`template-base` : hygiène Git, secrets génériques, formatage Nix/Markdown)
+1. **Composable Nix layer (`nix/parts/zig.nix`)**:
+   - Built on `flake-parts`. Exposes overridable options (`zigPkg`, `zlsPkg`, `extraZigPackages`, `zigBuildFlags`, `enableKcov`).
+   - A child template like `template-embedded-zig` simply adds `probe-rs` or `openocd` to `extraZigPackages` and disables host ELF hardening (`-Dharden=false`). `template-wasm-zig` adds `wasmtime` and `binaryen`.
+2. **Modular `build.zig` contract (`project_type: exe | lib`)**:
+   - `template-zig` always exports the core module with `b.addModule("<project_name>", ...)`. Other Zig packages or child application layers can import it directly.
+   - In `lib` mode, `build.zig` builds a library with `b.addLibrary(.{ .linkage = linkage, ... })` and calls `refAllDecls` in tests. In `exe` mode, it builds the executable whose `root_module` imports the core module.
+   - The `-Dharden=true|false` and `-Dcoverage=true|false` options, plus the `check` and `test` steps, form the **fixed minimal contract** that every child template keeps.
+3. **Drop-in script layout (`scripts/verify.d/`)**:
+   - The `scripts/verify.sh` router (inherited from `template-base`) runs executable scripts in `scripts/verify.d/` sorted by numeric prefix and filtered by gate (`--lint`, `--unit`, `--security`, `--release-safe`, `--fuzz`):
+     - `00-base-*.sh` (`template-base`: Git hygiene, generic secrets, Nix/Markdown formatting)
      - `10-zig-lint.sh`, `20-zig-unit.sh`, `30-zig-release.sh`, `40-zig-security.sh`, `50-zig-fuzz.sh` (`template-zig`)
-     - `60-http-*.sh` / `60-wasm-*.sh` / `60-embedded-*.sh` (ajoutés par les templates enfants sans modifier les scripts parents).
-4. **Politiques et instructions composables (`policy/` et `.agents/`)** :
-   - `policy/base/` + `policy/zig/` + `policy/<child>/` chargés conjointement par `conftest test -p policy/`.
-   - `.agents/stack-base.md` + `.agents/stack-zig.md` + `.agents/stack-<child>.md` référencés depuis `AGENTS.md` pour garder les instructions modulaires et concises.
+     - `60-http-*.sh` / `60-wasm-*.sh` / `60-embedded-*.sh` (added by child templates without changing parent scripts).
+4. **Composable policies and instructions (`policy/` and `.agents/`)**:
+   - `conftest test -p policy/` loads `policy/base/`, `policy/zig/`, and `policy/<child>/` together.
+   - `AGENTS.md` references `.agents/stack-base.md`, `.agents/stack-zig.md`, and `.agents/stack-<child>.md` to keep instructions modular and concise.
 
 ---
 
-## 3. Matrice comparative synthétique
+## 3. Summary Comparison Matrix
 
-| Outil | Catégorie | Maturité (2026) | Auto-fix | SARIF | Nixpkgs | Coût / Licence | Verdict pour `template-zig` |
+| Tool | Category | Maturity (2026) | Auto-fix | SARIF | Nixpkgs | Cost / License | Verdict for `template-zig` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| **`zig` (`zig_0_16` / `zig_0_17`)** | Build / Compilateur / Tests | **Très élevée** | Non | Non | `pkgs.zig_0_16`, `pkgs.zig_0_17` | Gratuit / MIT | **Indispensable** (épingler `zig_0_16` par défaut) |
-| **`zig fmt`** | Formatage | **Très élevée** | **Oui** | Non | Inclus (`zig`) | Gratuit / MIT | **Indispensable** (`--lint` + `treefmt-nix`) |
-| **`zig ast-check`** | Analyse syntaxique | **Élevée** | Non | Non | Inclus (`zig`) | Gratuit / MIT | **Indispensable** (`--lint` rapide) |
-| **`zls`** | LSP / Diagnostics IDE | **Élevée** | Partiel (format / quickfix) | Non | `pkgs.zls` | Gratuit / MIT | **Indispensable** (devShell, apparié à `zig`) |
-| **`zig.hook` + `zon2nix`** | Reproductibilité Nix | **Élevée** | Non | Non | `zig_0_16.hook` / flake `zon2nix` | Gratuit / MIT | **Indispensable** (builds sandbox offline) |
-| **`treefmt-nix`** | Orchestration formatage | **Très élevée** | **Oui** | Non | Flake `numtide/treefmt-nix` | Gratuit / MIT | **Indispensable** (hérité / étendu via `zig.nix`) |
-| **`DonIsaac/zlint`** | Linter sémantique Zig | **Moyenne** | Non | Non | `pkgs.zig-zlint` | Gratuit / MIT | **Recommandé** (règles sûres dans `zlint.json`) |
-| **`KurtWagner/zlinter`** | Linter `build.zig` | **Moyenne** | Expérimental (`--fix`) | Non (JSON/ZON) | Absent (via `.zon`) | Gratuit / MIT | **Optionnel** (évite d'alourdir le `.zon` de base) |
-| **`lizard`** | Complexité cyclomatique | **Élevée** | Non | Non (XML/CSV) | `pkgs.lizard` | Gratuit / MIT | **Recommandé** (seul CCN fiable pour Zig) |
-| **`clang-tidy`** | Analyse statique C | **Très élevée** | **Oui** | Via wrapper | `pkgs.clang-tools` | Gratuit / Apache-2.0 | **Conditionnel** (actif si `csrc/` présent) |
-| **`checksec`** | Audit durcissement ELF | **Très élevée** | Non | Non (JSON) | `pkgs.checksec` | Gratuit / BSD-3 | **Indispensable** (`--security` sur `ReleaseSafe`) |
-| **`betterleaks`** | Détection de secrets | **Élevée** | Non | **Oui** | `pkgs.betterleaks` | Gratuit / MIT | **Indispensable** (`--security`, hérité de `base`) |
-| **`Trivy`** | Misconfig / Secrets / SBOM | **Très élevée** | Non | **Oui** | `pkgs.trivy` | Gratuit / Apache-2.0 | **Indispensable** (limité sur `.zon` : pas de SCA natif) |
-| **`OPA / Conftest`** | Policy-as-Code | **Très élevée** | Non | **Oui** (via `--output`) | `pkgs.conftest` | Gratuit / Apache-2.0 | **Indispensable** (CI + `.zon` converti en JSON) |
-| **`Semgrep`** | SAST générique | **Faible (Zig)** | Non | **Oui** | `pkgs.semgrep` | OSS LGPL / Pro payant | **Minimal** (règles `generic` locales uniquement) |
-| **`CodeQL`** | SAST sémantique | **Nulle (Zig)** | Non | **Oui** | Propriétaire CLI | Gratuit OSS / Payant | **Écarté** pour Zig pur (C/C++ uniquement) |
-| **`std.testing.allocator` + `DebugAllocator`** | Fuites / UAF / Double-free | **Très élevée** | Non | Non | Inclus (`std`) | Gratuit / MIT | **Indispensable** (actif sur 100 % des tests) |
-| **`checkAllAllocationFailures`** | Chaos OOM exhaustif | **Très élevée** | Non | Non | Inclus (`std`) | Gratuit / MIT | **Indispensable** (obligatoire dès >= 2 allocs) |
-| **`kcov`** | Couverture binaire | **Moyenne** (exige `-fllvm`) | Non | Non (Cobertura/HTML) | `pkgs.kcov` | Gratuit / GPL-2.0 | **Recommandé** (`--coverage` avec `.use_llvm = true`) |
-| **`Valgrind`** | Mémoire dynamique / FFI | **Élevée** | Non | Non (XML) | `pkgs.valgrind` | Gratuit / GPL-2.0 | **Conditionnel** (utile pour FFI/C) |
-| **`std.testing.fuzz` (`Smith`)** | Fuzzing natif structuré | **Moyenne à élevée** | Non | Non | Inclus (`zig 0.16+`) | Gratuit / MIT | **Indispensable** (`--fuzz=30s` borné en CI) |
-| **`AFL++`** | Fuzzing haute perf | **Très élevée** | Non | Non | `pkgs.aflplusplus` | Gratuit / Apache-2.0 | **Optionnel** (campagnes intensives / parseurs) |
-| **`minish` / `zigcheck`** | Property-Based Testing | **Émergente** | Non | Non | Absent (via `.zon`) | Gratuit / MIT | **Optionnel** (recommandé pour libs complexes) |
-| **`zentinel`** | Mutation testing | **Expérimentale** | Non | Non | Absent | Gratuit / MIT | **Écarté en 2026** (veille technologique) |
-| **`KLEE` / `CBMC` / `Zean`** | Vérification formelle | **Recherche** | Non | Non | `pkgs.klee` / `pkgs.cbmc` | Gratuit / OSS | **Écarté du socle** (préférer `comptime` + DST) |
+| **`zig` (`zig_0_16` / `zig_0_17`)** | Build / Compiler / Tests | **Very high** | No | No | `pkgs.zig_0_16`, `pkgs.zig_0_17` | Free / MIT | **Essential** (pin `zig_0_16` by default) |
+| **`zig fmt`** | Formatting | **Very high** | **Yes** | No | Bundled (`zig`) | Free / MIT | **Essential** (`--lint` + `treefmt-nix`) |
+| **`zig ast-check`** | Syntax analysis | **High** | No | No | Bundled (`zig`) | Free / MIT | **Essential** (fast `--lint`) |
+| **`zls`** | LSP / IDE diagnostics | **High** | Partial (format / quickfix) | No | `pkgs.zls` | Free / MIT | **Essential** (devShell, matched to `zig`) |
+| **`zig.hook` + `zon2nix`** | Nix reproducibility | **High** | No | No | `zig_0_16.hook` / flake `zon2nix` | Free / MIT | **Essential** (offline sandbox builds) |
+| **`treefmt-nix`** | Format orchestration | **Very high** | **Yes** | No | Flake `numtide/treefmt-nix` | Free / MIT | **Essential** (inherited / extended in `zig.nix`) |
+| **`DonIsaac/zlint`** | Zig semantic linter | **Medium** | No | No | `pkgs.zig-zlint` | Free / MIT | **Recommended** (safe rules in `zlint.json`) |
+| **`KurtWagner/zlinter`** | `build.zig` linter | **Medium** | Experimental (`--fix`) | No (JSON/ZON) | Absent (in `.zon`) | Free / MIT | **Optional** (avoids bloating base `.zon`) |
+| **`lizard`** | Cyclomatic complexity | **High** | No | No (XML/CSV) | `pkgs.lizard` | Free / MIT | **Recommended** (only reliable CCN tool for Zig) |
+| **`clang-tidy`** | C static analysis | **Very high** | **Yes** | With wrapper | `pkgs.clang-tools` | Free / Apache-2.0 | **Conditional** (active if `csrc/` exists) |
+| **`checksec`** | ELF hardening audit | **Very high** | No | No (JSON) | `pkgs.checksec` | Free / BSD-3 | **Essential** (`--security` on `ReleaseSafe`) |
+| **`betterleaks`** | Secret detection | **High** | No | **Yes** | `pkgs.betterleaks` | Free / MIT | **Essential** (`--security`, inherited from `base`) |
+| **`Trivy`** | Misconfig / Secrets / SBOM | **Very high** | No | **Yes** | `pkgs.trivy` | Free / Apache-2.0 | **Essential** (limited on `.zon`: no native SCA) |
+| **`OPA / Conftest`** | Policy-as-Code | **Very high** | No | **Yes** (with `--output`) | `pkgs.conftest` | Free / Apache-2.0 | **Essential** (CI + `.zon` converted to JSON) |
+| **`Semgrep`** | Generic SAST | **Low (Zig)** | No | **Yes** | `pkgs.semgrep` | OSS LGPL / Paid Pro | **Minimal** (local `generic` rules only) |
+| **`CodeQL`** | Semantic SAST | **None (Zig)** | No | **Yes** | Proprietary CLI | Free OSS / Paid | **Excluded** for pure Zig (C/C++ only) |
+| **`std.testing.allocator` + `DebugAllocator`** | Leaks / UAF / Double-free | **Very high** | No | No | Bundled (`std`) | Free / MIT | **Essential** (active on 100% of tests) |
+| **`checkAllAllocationFailures`** | Exhaustive OOM chaos | **Very high** | No | No | Bundled (`std`) | Free / MIT | **Essential** (mandatory for >= 2 allocs) |
+| **`kcov`** | Binary coverage | **Medium** (needs `-fllvm`) | No | No (Cobertura/HTML) | `pkgs.kcov` | Free / GPL-2.0 | **Recommended** (`--coverage` with `.use_llvm = true`) |
+| **`Valgrind`** | Dynamic memory / FFI | **High** | No | No (XML) | `pkgs.valgrind` | Free / GPL-2.0 | **Conditional** (useful for FFI/C) |
+| **`std.testing.fuzz` (`Smith`)** | Native structured fuzzing | **Medium to high** | No | No | Bundled (`zig 0.16+`) | Free / MIT | **Essential** (bounded `--fuzz=30s` in CI) |
+| **`AFL++`** | High-perf fuzzing | **Very high** | No | No | `pkgs.aflplusplus` | Free / Apache-2.0 | **Optional** (intensive campaigns / parsers) |
+| **`minish` / `zigcheck`** | Property-Based Testing | **Emerging** | No | No | Absent (in `.zon`) | Free / MIT | **Optional** (recommended for complex libs) |
+| **`zentinel`** | Mutation testing | **Experimental** | No | No | Absent | Free / MIT | **Excluded in 2026** (technology watch) |
+| **`KLEE` / `CBMC` / `Zean`** | Formal verification | **Research** | No | No | `pkgs.klee` / `pkgs.cbmc` | Free / OSS | **Excluded from base** (prefer `comptime` + DST) |
 
 ---
 
-## 4. Angles morts majeurs de l'écosystème Zig en 2026
+## 4. Major Blind Spots in the Zig Ecosystem in 2026
 
-Concevoir un template industriel exige de nommer clairement ce que l'écosystème **ne sait pas encore faire** :
+Designing an industrial template means stating clearly what the ecosystem **cannot do yet**:
 
-1. **Instabilité pré-1.0 et vélocité des ruptures d'API** : quatre versions majeures en 19 mois (`0.14` → `0.15` → `0.16` → `0.17`) ont cassé successivement `build.zig`, `ArrayList`, `Io`, `GeneralPurposeAllocator`, `std.testing.fuzz`, `@Type` et `@cImport`. Sans épinglage strict Nix (`zig_0_16` + `flake.lock`), un projet cesse de compiler en quelques semaines.
-2. **Absence totale de SAST sémantique natif** : ni CodeQL, ni Semgrep Pro, ni SonarQube n'offrent d'analyse de flux de données (*taint tracking*) sur du code Zig. La sécurité repose donc sur la discipline compilateur (`ReleaseSafe`, types forts), le fuzzing (`Smith`), le durcissement binaire et la revue humaine/agentique.
-3. **Trou noir SCA / SBOM pour `build.zig.zon`** : Trivy, Syft et Grype ne résolvent pas encore les dépendances Zig en graphe CVE fiable. Il n'existe pas non plus de base d'avis de sécurité centralisée de type RustSec (`cargo-audit`). La défense repose sur le verrouillage par hash (`N-V-...`), la minimisation des dépendances et la revue du code vendored/épinglé.
-4. **Couverture de code fragile et absence de `llvm-cov`** : sans instrumentation source-based native, Zig dépend de `kcov`, qui exige `ptrace` (problématique en sandbox CI strict) et casse silencieusement (0 %) avec le backend self-hosted x86_64 si `.use_llvm = true` est omis.
-5. **Linters communautaires immatures et absence de SARIF unifié** : aucun outil Zig (`zig`, `zig-zlint`, `zlinter`, `lizard`) n'émet nativement du SARIF prêt pour GitHub Code Scanning ou GitLab Security Dashboard sans adaptateur tiers.
-6. **Absence de vérification formelle industrialisée** : aucun équivalent natif à SPARK/GNATprove ou Rust/Kani. Les projets critiques doivent adopter manuellement la discipline TigerStyle et l'architecture DST.
-7. **Taux élevé d'hallucinations des agents IA** : les modèles de langage génèrent spontanément des idiomes Zig `0.11`–`0.13` invalides. Sans injection de contexte à jour (`ctx7` + lecture directe de `std_dir` + boucle de retour `zig build check -freference-trace`), un agent autonome perd de nombreux tours en erreurs de compilation.
+1. **Pre-1.0 instability and fast API breaks**: Four major versions in 19 months (`0.14` → `0.15` → `0.16` → `0.17`) broke `build.zig`, `ArrayList`, `Io`, `GeneralPurposeAllocator`, `std.testing.fuzz`, `@Type`, and `@cImport`. Without strict Nix pinning (`zig_0_16` + `flake.lock`), a project stops compiling within weeks.
+2. **Complete lack of native semantic SAST**: CodeQL, Semgrep Pro, and SonarQube have no dataflow analysis (*taint tracking*) for Zig code. Security depends on compiler discipline (`ReleaseSafe`, strong types), fuzzing (`Smith`), binary hardening, and human or agent review.
+3. **SCA / SBOM blind spot for `build.zig.zon`**: Trivy, Syft, and Grype do not yet resolve Zig dependencies into a reliable CVE graph. Zig also has no central advisory database like RustSec (`cargo-audit`). Defense depends on hash pinning (`N-V-...`), minimal dependencies, and review of vendored or pinned code.
+4. **Fragile code coverage and no `llvm-cov`**: Without native source-based instrumentation, Zig depends on `kcov`. `kcov` needs `ptrace` (hard to enable in strict CI sandboxes) and fails silently (0%) with the self-hosted x86_64 backend if you omit `.use_llvm = true`.
+5. **Immature community linters and no unified SARIF**: No Zig tool (`zig`, `zig-zlint`, `zlinter`, `lizard`) emits native SARIF. GitHub Code Scanning and GitLab Security Dashboard need a third-party adapter.
+6. **No industrialized formal verification**: Zig has no native equivalent to SPARK/GNATprove or Rust/Kani. Critical projects must apply TigerStyle discipline and DST architecture manually.
+7. **High AI agent hallucination rate**: Language models often generate invalid Zig `0.11`–`0.13` idioms. Without fresh context (`ctx7` + reading `std_dir` directly + the `zig build check -freference-trace` loop), an autonomous agent wastes many turns on compile errors.
 
 ---
 
-## 5. Architecture de référence et snippets de configuration concrets
+## 5. Reference Architecture and Concrete Configuration Snippets
 
-### 5.1 Arborescence cible de `template-zig`
+### 5.1 Target Directory Tree of `template-zig`
 
 ```text
 .
 ├── .agents/
-│   └── stack-zig.md             # Règles strictes LLM (API 0.16+, pièges, vérif std_dir)
+│   └── stack-zig.md             # Strict LLM rules (0.16+ APIs, traps, std_dir check)
 ├── nix/
 │   └── parts/
-│       └── zig.nix              # Module flake-parts héritable (zig_0_16, zls, treefmt, outils)
+│       └── zig.nix              # Inheritable flake-parts module (zig_0_16, zls, treefmt, tools)
 ├── policy/
 │   └── zig/
-│       └── manifest.rego        # Politiques Conftest (CI + JSON extrait de build.zig.zon)
+│       └── manifest.rego        # Conftest policies (CI + JSON extracted from build.zig.zon)
 ├── scripts/
 │   └── verify.d/
-│       └── 20-zig.sh            # Portes --lint, --unit, --coverage, --security, --release-safe, --fuzz
+│       └── 20-zig.sh            # Gates: --lint, --unit, --coverage, --security, --release-safe, --fuzz
 ├── src/
-│   ├── root.zig                 # Module bibliothèque exporté + tests unitaires / OOM / fuzz
-│   └── main.zig                 # Point d'entrée (présent si project_type == "exe")
-├── build.zig                    # Graphe modulaire, étape check, options -Dharden / -Dcoverage
-├── build.zig.zon                # Manifeste épinglé (.fingerprint, minimum_zig_version)
-└── zlint.json                   # Configuration minimale zig-zlint
+│   ├── root.zig                 # Exported library module + unit / OOM / fuzz tests
+│   └── main.zig                 # Entrypoint (present if project_type == "exe")
+├── build.zig                    # Modular graph, check step, -Dharden / -Dcoverage options
+├── build.zig.zon                # Pinned manifest (.fingerprint, minimum_zig_version)
+└── zlint.json                   # Minimal zig-zlint configuration
 ```
 
 ---
 
-### 5.2 Manifeste `build.zig.zon` (Zig `0.16.0`)
+### 5.2 `build.zig.zon` Manifest (Zig `0.16.0`)
 
 ```zig
 .{
@@ -435,7 +435,7 @@ Concevoir un template industriel exige de nommer clairement ce que l'écosystèm
 
 ---
 
-### 5.3 Graphe de build héritable `build.zig` (Zig `0.16.0`, `exe` ou `lib`)
+### 5.3 Inheritable `build.zig` Build Graph (Zig `0.16.0`, `exe` or `lib`)
 
 ```zig
 const std = @import("std");
@@ -540,7 +540,7 @@ pub fn build(b: *std.Build) void {
 
 ---
 
-### 5.4 Exemple idiomatique Zig `0.16.0` : `ArrayList` unmanaged, `checkAllAllocationFailures` et `std.testing.fuzz` (`Smith`)
+### 5.4 Idiomatic Zig `0.16.0` Example: Unmanaged `ArrayList`, `checkAllAllocationFailures`, and `std.testing.fuzz` (`Smith`)
 
 ```zig
 const std = @import("std");
@@ -550,7 +550,7 @@ const std = @import("std");
 pub fn normalizeAscii(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
     // Use unmanaged ArrayList with .empty in Zig 0.15+.
     var out: std.ArrayList(u8) = .empty;
-    // Free buffer if any subsequent allocation fails.
+    // Free buffer if a later allocation fails.
     errdefer out.deinit(allocator);
 
     try out.ensureTotalCapacity(allocator, input.len);
@@ -613,7 +613,7 @@ test "analyze all public declarations" {
 
 ---
 
-### 5.5 Module Nix héritable `nix/parts/zig.nix` (`flake-parts`)
+### 5.5 Inheritable Nix Module `nix/parts/zig.nix` (`flake-parts`)
 
 ```nix
 { lib, ... }:
@@ -634,7 +634,7 @@ test "analyze all public declarations" {
         };
       };
 
-      # Expose a composable devShell that child templates can extend via inputsFrom.
+      # Expose a composable devShell that child templates can extend with inputsFrom.
       devShells.zig = pkgs.mkShell {
         packages = [
           zigPkg
@@ -667,13 +667,13 @@ test "analyze all public declarations" {
 
 ---
 
-### 5.6 Porte de vérification *silent-on-success* `scripts/verify.d/20-zig.sh`
+### 5.6 Silent-on-Success Verification Gate `scripts/verify.d/20-zig.sh`
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Execute one command silently on success and print captured output on failure.
+# Run one command silently on success and print captured output on failure.
 run_silent() {
   local label="$1"
   shift
@@ -770,7 +770,7 @@ esac
 
 ---
 
-### 5.7 Extrait prêt à l'emploi `.agents/stack-zig.md`
+### 5.7 Ready-to-Use `.agents/stack-zig.md` Excerpt
 
 ```markdown
 # Zig Stack Rules (Zig 0.16.x)
@@ -783,11 +783,11 @@ esac
    - Do NOT use `usingnamespace`, `@cImport`, or raw `[]const u8` callbacks in `std.testing.fuzz` (use `*std.testing.Smith`).
 3. **Memory safety & OOM**:
    - Every test must use `std.testing.allocator`.
-   - Every function performing 2+ allocations must have a `std.testing.checkAllAllocationFailures` test and proper `errdefer` cleanup.
+   - Every function that makes 2+ allocations must have a `std.testing.checkAllAllocationFailures` test and proper `errdefer` cleanup.
    - Never use `@intCast` on untrusted values without explicit bounds checks (`std.math.cast`).
 4. **Build & runtime safety**:
    - Production builds MUST default to `ReleaseSafe`. Never switch to `ReleaseFast` or `@setRuntimeSafety(false)` without measured benchmark evidence.
    - Keep `std.testing.refAllDecls(@This())` in library roots.
    - Always pass a finite limit to fuzzing (`zig build test --fuzz=30s`) and `-Dcoverage=true` for `kcov`.
-5. **Verification**: Run `./scripts/verify.d/20-zig.sh --all` before concluding any task.
+5. **Checks**: Run `./scripts/verify.d/20-zig.sh --all` before you finish a task.
 ```
